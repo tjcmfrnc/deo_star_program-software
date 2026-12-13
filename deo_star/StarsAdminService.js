@@ -165,7 +165,7 @@ function starsAdminApprove({ id, note }) {
   // Recalculate balances BEFORE emailing so we read the fresh remaining balance.
   Stars_recalcBalances_();
 
-  // --- email receipt for REDEEM entries (PDF + download link)
+  // Email the requester an attached PDF for REDEEM entries.
   try {
     const entry = _loadEntryById_(id);
 
@@ -179,37 +179,7 @@ function starsAdminApprove({ id, note }) {
       const catalogMap = _getCatalogMap_();
       const remaining  = _getBalanceForUser_(entry.userEmail || entry.UserEmail);
 
-      const mail = _buildSingleRedeemEmail_(entry, remaining, catalogMap);
-
-      let receipt = null;
-      try {
-        receipt = StarsReceipts_getOrCreateRedeem_(entry, remaining, catalogMap);
-      } catch (pdfErr) {
-        console.error('Receipt PDF generation failed:', pdfErr && (pdfErr.stack || pdfErr));
-      }
-
-      const hasDriveLink = !!(receipt && receipt.url);
-      const hasBlob      = !!(receipt && receipt.blob);
-
-      const attachments = (!hasDriveLink && hasBlob) ? [receipt.blob] : null;
-
-      const htmlPlus = mail.htmlBody + (
-        hasDriveLink
-          ? `<p style="margin-top:12px;"><b>PDF Receipt:</b> <a href="${receipt.url}">View / Download</a></p>`
-          : (hasBlob
-              ? `<p style="margin-top:12px;"><b>PDF Receipt:</b> Attached.</p>`
-              : `<p style="margin-top:12px;color:#b45309;"><b>Note:</b> Receipt PDF unavailable. This email serves as your receipt.</p>`)
-      );
-
-      const plainPlus = mail.plainBody + (
-        hasDriveLink
-          ? `\n\nPDF Receipt: ${receipt.url}\n`
-          : (hasBlob
-              ? `\n\nPDF Receipt: (attached)\n`
-              : `\n\nReceipt PDF unavailable. This email serves as your receipt.\n`)
-      );
-
-      _sendMail_(entry.userEmail, mail.subject, htmlPlus, plainPlus, attachments);
+      StarsReceipts_sendRedeemEmail_([entry], remaining, catalogMap);
     }
   } catch (err) {
     console.error('Redeem approval email failed:', err && (err.stack || err));
@@ -248,31 +218,11 @@ function starsAdminReject({ id, note }) {
       const catalogMap = _getCatalogMap_();
       const remaining  = _getBalanceForUser_(entry.userEmail);
 
-      const receipt = StarsReceipts_getOrCreateRedeem_(entry, remaining, catalogMap);
-      const mail = _buildSingleRedeemRejectedEmail_(entry, remaining, catalogMap);
-
-      const hasDriveLink = !!(receipt && receipt.url);
-      const hasBlob      = !!(receipt && receipt.blob);
-
-      const attachments = (!hasDriveLink && hasBlob) ? [receipt.blob] : null;
-
-      const htmlPlus = mail.htmlBody + (
-        hasDriveLink
-          ? `<p style="margin-top:12px;"><b>PDF Receipt:</b> <a href="${receipt.url}">View / Download</a></p>`
-          : (hasBlob
-              ? `<p style="margin-top:12px;"><b>PDF Receipt:</b> Attached.</p>`
-              : `<p style="margin-top:12px;color:#b45309;"><b>Note:</b> Receipt PDF unavailable. This email serves as your receipt.</p>`)
-      );
-
-      const plainPlus = mail.plainBody + (
-        hasDriveLink
-          ? `\n\nPDF Receipt: ${receipt.url}\n`
-          : (hasBlob ? `\n\nPDF Receipt: (attached)\n` : `\n\nReceipt PDF unavailable.\n`)
-      );
-
-      _sendMail_(entry.userEmail, mail.subject, htmlPlus, plainPlus, attachments);
+      StarsReceipts_sendRedeemEmail_([entry], remaining, catalogMap);
     }
-  } catch (err) {}
+  } catch (err) {
+    console.error('Redeem rejection email failed:', err && (err.stack || err));
+  }
 
   // (Optional) also recompute claim status on reject if you want parity with approve:
   try {
@@ -334,17 +284,14 @@ function starsAdminBulkApprove({ ids, note }) {
 
       Object.keys(byUser).forEach(email => {
         const entries = byUser[email];
-        const name    = entries[0].userName || email;
         const remaining = _getBalanceForUser_(email);
 
-        const mail = (entries.length === 1)
-          ? _buildSingleRedeemEmail_(entries[0], remaining, catalogMap)
-          : _buildBulkRedeemEmail_(name, email, entries, remaining, catalogMap);
-
-        _sendMail_(email, mail.subject, mail.htmlBody, mail.plainBody);
+        StarsReceipts_sendRedeemEmail_(entries, remaining, catalogMap);
       });
     }
-  } catch (err) {}
+  } catch (err) {
+    console.error('Bulk redeem approval email failed:', err && (err.stack || err));
+  }
 
   try {
     const updated = _loadEntriesByIds_(changedIds);
@@ -393,17 +340,14 @@ function starsAdminBulkReject({ ids, note }) {
 
       Object.keys(byUser).forEach(email => {
         const entries = byUser[email];
-        const name = entries[0].userName || email;
         const remaining = _getBalanceForUser_(email);
 
-        const mail = (entries.length === 1)
-          ? _buildSingleRedeemRejectedEmail_(entries[0], remaining, catalogMap)
-          : _buildBulkRedeemRejectedEmail_(name, email, entries, remaining, catalogMap);
-
-        _sendMail_(email, mail.subject, mail.htmlBody, mail.plainBody);
+        StarsReceipts_sendRedeemEmail_(entries, remaining, catalogMap);
       });
     }
-  } catch (err) {}
+  } catch (err) {
+    console.error('Bulk redeem rejection email failed:', err && (err.stack || err));
+  }
 
   // (Optional) recompute claim status for changed ids
   try {

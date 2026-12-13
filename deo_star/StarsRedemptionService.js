@@ -439,8 +439,6 @@ function StarsReceipts_makeRedeemPdf_(entry, balanceAfter, catalogMap) {
 
     try {
       pdfFile.setSharing(DriveApp.Access.PRIVATE, DriveApp.Permission.VIEW);
-      const email = String(entry.userEmail || '').trim();
-      if (email) pdfFile.addViewer(email);
     } catch (permErr) {
       console.error('Receipt permission setup failed:', permErr && (permErr.stack || permErr));
     }
@@ -470,7 +468,8 @@ function StarsReceipts_getOrCreateRedeem_(entry, balanceAfter, catalogMap) {
   let existing = null;
   try { existing = StarsReceipts_get_(id); } catch (_) { existing = null; }
 
-  if (existing && existing.fileId) {
+  const status = String(entry.status || 'Pending').trim().toLowerCase();
+  if (existing && existing.fileId && String(existing.status || '').trim().toLowerCase() === status) {
     try {
       const f = DriveApp.getFileById(existing.fileId);
       return {
@@ -650,6 +649,59 @@ Remaining balance: ${balanceAfter}★
 /** Minimal HTML escape for email bodies */
 function _esc(s){ return String(s || '').replace(/[&<>"']/g, m => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[m])); }
 
+/** Email receipt files only; Drive URLs are kept for the system's archive. */
+function StarsReceipts_sendRedeemEmail_(entries, balanceAfter, catalogMap) {
+  if (!Array.isArray(entries) || !entries.length) throw new Error('Missing redemption entries.');
+
+  const recipient = String(entries[0].userEmail || '').trim().toLowerCase();
+  const status = String(entries[0].status || '').trim().toLowerCase();
+  if (!/^[^@\s,;<>]+@[^@\s,;<>]+$/.test(recipient)) throw new Error('Invalid receipt recipient.');
+  if (!['approved', 'rejected'].includes(status)) throw new Error('Receipt requires a reviewed redemption.');
+  if (entries.some(entry =>
+    String(entry.userEmail || '').trim().toLowerCase() !== recipient ||
+    String(entry.activityCode || '').trim().toUpperCase() !== 'REDEEM' ||
+    String(entry.status || '').trim().toLowerCase() !== status
+  )) {
+    throw new Error('Receipt entries must belong to the same requester and review status.');
+  }
+
+  const name = entries[0].userName || recipient;
+  const rejected = status === 'rejected';
+  const mail = entries.length === 1
+    ? (rejected
+        ? _buildSingleRedeemRejectedEmail_(entries[0], balanceAfter, catalogMap)
+        : _buildSingleRedeemEmail_(entries[0], balanceAfter, catalogMap))
+    : (rejected
+        ? _buildBulkRedeemRejectedEmail_(name, recipient, entries, balanceAfter, catalogMap)
+        : _buildBulkRedeemEmail_(name, recipient, entries, balanceAfter, catalogMap));
+
+  const attachments = [];
+  const unavailable = [];
+  entries.forEach(entry => {
+    try {
+      const receipt = StarsReceipts_getOrCreateRedeem_(entry, balanceAfter, catalogMap);
+      if (!receipt || !receipt.blob) throw new Error('Receipt PDF unavailable.');
+      attachments.push(receipt.blob);
+    } catch (err) {
+      unavailable.push(String(entry.id || 'unknown'));
+      console.error('Receipt PDF unavailable for ' + entry.id + ':', err && (err.stack || err));
+    }
+  });
+
+  const notes = [];
+  if (attachments.length) notes.push(attachments.length === 1
+    ? 'Your PDF receipt is attached.'
+    : 'Your ' + attachments.length + ' PDF receipts are attached.');
+  if (unavailable.length) notes.push(
+    'Receipt PDF unavailable for transaction(s): ' + unavailable.join(', ') +
+    '. The transaction details are included in this email.'
+  );
+
+  _sendMail_(recipient, mail.subject,
+    mail.htmlBody + '<p style="margin-top:12px;">' + notes.map(_esc).join('<br>') + '</p>',
+    mail.plainBody + '\n\n' + notes.join('\n') + '\n', attachments);
+}
+
 function _sendMail_(to, subject, htmlBody, plainBody, attachments){
   const opts = {
     to: to,
@@ -746,6 +798,8 @@ function _buildSingleRedeemRejectedEmail_(entry, balanceAfter, catalogMap) {
   };
 
   const calc = Stars_redeemSnapshot_(entry, catalogMap);
+  const qty = calc.qty;
+  const total = calc.total;
   const tsRaw = entry.approvedAt || entry.timestamp || Date.now();
   const when  = Utilities.formatDate(new Date(tsRaw), 'Asia/Manila', 'MMM d, yyyy h:mm a');
 

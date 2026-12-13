@@ -11,7 +11,8 @@ window.__starsGameState = window.__starsGameState || {
   requestSeq: 0,
   appliedSeq: 0,
   expiryRefreshQueued: false,
-  rewardRefreshQueued: false
+  rewardRefreshQueued: false,
+  rewardCompletionKey: ''
 };
 
 function gameDateLabel_(dateKey, opts = {}) {
@@ -26,6 +27,16 @@ function gameDateLabel_(dateKey, opts = {}) {
     day: 'numeric',
     year: opts.year === false ? undefined : 'numeric'
   });
+}
+
+function gameWeekScheduleLabel_(week) {
+  if (!week || !week.opensAt || !week.closesAt) return '';
+  const options = {
+    timeZone: week.timeZone || 'Asia/Manila',
+    weekday: 'long', hour: 'numeric', minute: '2-digit'
+  };
+  return new Date(week.opensAt).toLocaleString('en-US', options) + ' to ' +
+    new Date(week.closesAt).toLocaleString('en-US', options) + ' (Manila time)';
 }
 
 function gameStateClass_(value) {
@@ -249,9 +260,9 @@ function renderGameMission_(data) {
         </div>
         <div class="games-ready-copy">
           <h4>Signal window ready</h4>
-          <p>Your assigned fragments appear when the countdown begins. Submit each answer to add it to your group's shared code.</p>
+          <p>Your assigned fragments appear when the countdown begins. Submit each answer before your timer or the weekly quest closes, whichever comes first.</p>
           <div class="games-ready-facts">
-            <span><i class="fa-regular fa-clock"></i> 10 minutes</span>
+            <span><i class="fa-regular fa-clock"></i> Up to 10 minutes</span>
             <span><i class="fa-solid fa-fingerprint"></i> One session today</span>
             ${category.label ? `<span><i class="fa-solid ${gameCategoryIcon_(category)}"></i> ${escapeHtml_(category.label)}</span>` : ''}
             ${today.finale ? '<span><i class="fa-solid fa-flag-checkered"></i> Final transmission</span>' : ''}
@@ -296,6 +307,14 @@ function renderGameMission_(data) {
       </div>
       <div class="game-fragment-grid is-readonly">${gameFragmentCardsHtml_(fragments, answers, true)}</div>
     `;
+  } else if (stateKey === 'upcoming') {
+    content.innerHTML = `
+      <div class="games-mission-empty">
+        <i class="fa-regular fa-clock"></i>
+        <strong>The weekly quest has not opened yet</strong>
+        <span>${escapeHtml_(gameWeekScheduleLabel_(data.week))}</span>
+      </div>
+    `;
   } else if (stateKey === 'expired') {
     content.innerHTML = `
       <div class="games-mission-empty is-expired">
@@ -317,7 +336,7 @@ function renderGameMission_(data) {
       <div class="games-mission-empty">
         <i class="fa-solid fa-moon"></i>
         <strong>This transmission is closed</strong>
-        <span>The next relay opens on an operational weekday.</span>
+        <span>The next weekly quest opens Monday at 8:00 AM, Manila time. Missions follow the company calendar.</span>
       </div>
     `;
   }
@@ -411,22 +430,42 @@ function renderGameWinners_(data) {
     wall.innerHTML = `
       <div class="games-winners-empty">
         <i class="fa-solid fa-trophy"></i>
-        <strong>The first winning transmission will appear here.</strong>
+        <strong>Weekly results will appear here after the quest closes.</strong>
       </div>
     `;
     return;
   }
 
-  wall.innerHTML = winners.map((winner, index) => {
+  const latestChampion = winners.find(winner => winner.status !== 'No Winner' && winner.group);
+  wall.innerHTML = winners.map(winner => {
+    if (winner.status === 'No Winner') {
+      return `
+        <article class="games-winner-post">
+          <div class="games-winner-rank"><i class="fa-solid fa-satellite-dish"></i></div>
+          <div class="games-winner-main">
+            <div class="games-winner-meta"><span>Week of ${escapeHtml_(gameDateLabel_(winner.weekKey, { short: true }))}</span></div>
+            <div class="games-winner-title-row"><h4>No winner this week</h4></div>
+            <div class="games-winner-crew"><span>${escapeHtml_(winner.reason || 'No group completed the finale correctly.')}</span><span>No stars awarded.</span></div>
+          </div>
+        </article>
+      `;
+    }
     const names = Array.isArray(winner.participantNames) ? winner.participantNames : [];
     const visibleNames = names.slice(0, 8);
     const extra = Math.max(0, names.length - visibleNames.length);
+    const eligible = Number(winner.eligibleCount ?? names.length);
+    const credited = Number(winner.rewardedCount || 0);
+    const complete = winner.rewardState === 'Complete';
+    const rewardNote = !eligible ? 'No members met the participation requirement; no stars awarded.' :
+      (complete ? `Rewards credited to ${credited} eligible member${credited === 1 ? '' : 's'}.` :
+        (winner.rewardState === 'ReviewRequired' ? 'An administrator needs to review the reward entries.' :
+          'Reward verification is pending. Incomplete processing will retry automatically.'));
     return `
-      <article class="games-winner-post${index === 0 ? ' is-current' : ''}">
+      <article class="games-winner-post${winner === latestChampion ? ' is-current' : ''}">
         <div class="games-winner-rank"><i class="fa-solid fa-trophy"></i></div>
         <div class="games-winner-main">
           <div class="games-winner-meta">
-            <span>${index === 0 ? 'Current Champion' : 'Weekly Champion'}</span>
+            <span>${winner === latestChampion ? 'Latest Champion' : 'Weekly Champion'}</span>
             <time datetime="${escapeAttr(winner.postedAt || '')}">${escapeHtml_(gameDateLabel_(winner.weekKey, { short: true }))}</time>
           </div>
           <div class="games-winner-title-row">
@@ -437,8 +476,9 @@ function renderGameWinners_(data) {
             <div><span>Final code</span><strong>${escapeHtml_(winner.finalAnswer || '----')}</strong></div>
             <div><span>Mission Points</span><strong>${Number(winner.missionPoints || 0)}</strong></div>
             <div><span>Participation</span><strong>${Number(winner.participationRate || 0).toFixed(0)}%</strong></div>
-            <div><span>Reward</span><strong>+${Number(winner.rewardStars || 6)} stars each</strong></div>
+            <div><span>Eligible reward</span><strong>${eligible ? `+${Number(winner.rewardStars || 6)} stars × ${eligible}` : 'No eligible members'}</strong></div>
           </div>
+          <div class="games-winner-meta"><span>${escapeHtml_(rewardNote)}</span></div>
           <div class="games-winner-crew">
             ${visibleNames.map(name => `<span>${escapeHtml_(name)}</span>`).join('')}
             ${extra ? `<span>+${extra} more</span>` : ''}
@@ -462,10 +502,12 @@ function renderGameGuide_(game) {
 
   const requiredEl = document.getElementById('gamesGuideRequiredDays');
   const finaleEl = document.getElementById('gamesGuideFinaleDate');
+  const scheduleEl = document.getElementById('gamesGuideSchedule');
   const rotationNote = document.getElementById('gamesGuideRotationNote');
   const rotationDate = document.getElementById('gamesGuideRotationDate');
   if (requiredEl) requiredEl.textContent = requiredText;
   if (finaleEl) finaleEl.textContent = finaleText;
+  if (scheduleEl) scheduleEl.textContent = gameWeekScheduleLabel_(week);
   if (rotationDate) rotationDate.textContent = gameDateLabel_(week.categoryRotationStarts, { short: true });
   if (rotationNote) rotationNote.hidden = Number(week.gameVersion || 1) >= 2;
   ['gamesGuideRewardStars', 'gamesGuideRewardStarsCopy'].forEach(id => {
@@ -492,7 +534,9 @@ function renderGames_(data) {
     weekStatus.className = `games-week-status is-${gameStateClass_(week.status)}`;
   }
   if (weekRange) {
-    weekRange.textContent = `${gameDateLabel_(week.startDate, { short: true })} to ${gameDateLabel_(week.endDate, { short: true })}`;
+    const schedule = gameWeekScheduleLabel_(week);
+    weekRange.textContent = `${gameDateLabel_(week.startDate, { short: true })} to ${gameDateLabel_(week.endDate, { short: true })}` +
+      (schedule ? ` · ${schedule}` : '');
   }
   if (groupBadge) groupBadge.innerHTML = viewer.group ? memberGroupBadgeHtml_(viewer.group) : '<span class="games-no-group">Unassigned</span>';
   if (unassigned) unassigned.hidden = !!viewer.group;
@@ -531,10 +575,16 @@ function applyStarsGameResponse_(data, requestSeq) {
   bundle.game = data;
   renderGames_(data);
 
-  if (Number(data && data.rewardsIssued || 0) > 0 && !state.rewardRefreshQueued) {
+  const completionKey = (data && data.winners || []).filter(winner =>
+    winner.viewerEligible && winner.rewardState === 'Complete'
+  ).map(winner => winner.weekKey).sort().join('|');
+  const ownRewardCompleted = !!completionKey && completionKey !== state.rewardCompletionKey;
+  state.rewardCompletionKey = completionKey;
+  if ((Number(data && data.rewardsIssued || 0) > 0 || ownRewardCompleted) && !state.rewardRefreshQueued) {
     state.rewardRefreshQueued = true;
     invalidateGasCache_('starsGetLeaderboard', {});
-    safeToast(`${Number(data.rewardsIssued)} weekly game reward${Number(data.rewardsIssued) === 1 ? '' : 's'} issued.`, 'success');
+    safeToast(ownRewardCompleted ? 'Your weekly quest rewards have been credited.' :
+      `${Number(data.rewardsIssued)} weekly game reward${Number(data.rewardsIssued) === 1 ? '' : 's'} issued.`, 'success');
     setTimeout(() => {
       initDashboardProfile({ force: true }).finally(() => {
         state.rewardRefreshQueued = false;

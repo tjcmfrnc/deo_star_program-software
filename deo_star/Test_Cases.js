@@ -1555,6 +1555,50 @@ function test_gameRelayRules() {
   return { ok: true, passed: passed };
 }
 
+function test_gameRelayWeeklySchedule() {
+  var passed = 0;
+  var assert = function (condition, message) {
+    if (!condition) throw new Error('Relay schedule test failed: ' + message);
+    passed++;
+  };
+  var originalCalendar = StarsGame_calendarDay_;
+  var overrides = {};
+  StarsGame_calendarDay_ = function (date) { return Stars_resolveCalendarDateWithMap_(date, overrides); };
+  try {
+    var week = '2026-12-14';
+    var context = StarsGame_contextForWeekKey_(week, new Date('2026-12-14T07:59:59.999+08:00'));
+    assert(context.status === 'Upcoming', 'the quest stays closed before Monday 8 AM');
+    assert(context.opensAt.toISOString() === '2026-12-14T00:00:00.000Z', 'opening is Monday 8 AM in Manila');
+    assert(context.closesAt.toISOString() === '2026-12-18T12:00:00.000Z', 'closing is Friday 8 PM in Manila');
+    assert(StarsGame_contextForWeekKey_(week, new Date('2026-12-14T08:00:00+08:00')).status === 'Active',
+      'the exact opening instant accepts play');
+    assert(StarsGame_contextForWeekKey_(week, new Date('2026-12-15T02:00:00+08:00')).status === 'Active',
+      'the schedule is a weekly window, not a daily 8 AM restriction');
+    assert(StarsGame_contextForWeekKey_(week, new Date('2026-12-18T19:59:59.999+08:00')).status === 'Active',
+      'play remains open immediately before the cutoff');
+    assert(StarsGame_contextForWeekKey_(week, new Date('2026-12-18T20:00:00+08:00')).status === 'Closed',
+      'the exact Friday 8 PM cutoff is closed');
+    assert(StarsGame_contextForWeekKey_(week, new Date('2026-12-19T08:00:00+08:00')).status === 'Closed',
+      'the weekend stays closed');
+    assert(StarsGame_weekContext_(new Date('2026-12-21T07:59:59+08:00')).status === 'Upcoming',
+      'the next week waits for its own Monday opening');
+    assert(StarsGame_weekContext_(new Date('2026-12-21T08:00:00+08:00')).status === 'Active',
+      'the following quest opens on schedule');
+
+    context = StarsGame_contextForWeekKey_('2026-12-07', new Date('2026-12-11T20:01:00+08:00'));
+    assert(context.status === 'Active', 'previous weeks retain their original closing rules');
+    assert(context.closesAt.toISOString() === '2026-12-11T15:59:59.999Z', 'historical Friday midnight cutoff is preserved');
+
+    overrides['2026-12-18'] = { type: 'Holiday', dailyLoginRule: 'Paused', name: 'Test holiday' };
+    context = StarsGame_contextForWeekKey_(week, new Date('2026-12-17T08:00:00+08:00'));
+    assert(context.finalDate === '2026-12-17', 'company holidays still move the finale to the last playable day');
+    assert(context.closesAt.toISOString() === '2026-12-18T12:00:00.000Z', 'a calendar pause does not move the fixed weekly cutoff');
+  } finally {
+    StarsGame_calendarDay_ = originalCalendar;
+  }
+  return { ok: true, passed: passed };
+}
+
 function test_snakeGameRules() {
   var passed = 0;
   var assert = function (condition, message) {
@@ -2047,6 +2091,146 @@ function debug_listRequestsForMe_currentUser() {
 function debug_StarsCatalog_sample() {
   const data = Stars_loadCatalog_();
   return data.slice(0, 5);
+}
+
+/** Exercises receipt delivery with in-memory ledger, PDF and email substitutes. */
+function test_redemptionReceiptEmailAttachments() {
+  var passed = 0;
+  var assert = function (condition, message) {
+    if (!condition) throw new Error('Receipt email test failed: ' + message);
+    passed++;
+  };
+  var rows;
+  var sent;
+  var unavailableId = '';
+  var catalogMap = { TEST: { label: 'Test Item', cost: 10 } };
+  var makeEntry = function (id, email, status, activityCode) {
+    return {
+      id: id,
+      userEmail: email,
+      userName: 'Test Member',
+      status: status || 'Pending',
+      activityCode: activityCode || 'REDEEM',
+      catalogCode: 'TEST',
+      qty: 2,
+      stars: -20,
+      timestamp: new Date('2026-12-13T02:00:00Z'),
+      approvedAt: new Date('2026-12-13T03:00:00Z'),
+      reference: ''
+    };
+  };
+  var reset = function (reviewedStatus) {
+    rows = [
+      makeEntry('a1', 'first@example.com'),
+      makeEntry('a2', 'first@example.com'),
+      makeEntry('b1', 'second@example.com'),
+      makeEntry('earning', 'first@example.com', 'Pending', 'MD_OPEN'),
+      makeEntry('unchanged', 'first@example.com', reviewedStatus)
+    ];
+    sent = [];
+    unavailableId = '';
+  };
+  var lookup = function (id) {
+    var entry = rows.find(function (row) { return row.id === id; });
+    if (!entry) throw new Error('Unknown test entry');
+    return entry;
+  };
+  var stubs = {
+    isAdmin_: function () { return true; },
+    Stars_adminSetStatus_: function (id, status) {
+      var entry = lookup(id);
+      var changed = entry.status !== status;
+      entry.status = status;
+      return { didChange: changed };
+    },
+    Stars_recalcBalances_: function () {},
+    _invalidateLedgerCache_: function () {},
+    _loadEntryById_: lookup,
+    _loadEntriesByIds_: function (ids) { return ids.map(lookup); },
+    _getBalanceForUser_: function () { return 80; },
+    _getCatalogMap_: function () { return catalogMap; },
+    StarsReceipts_getOrCreateRedeem_: function (entry) {
+      if (entry.id === unavailableId) throw new Error('Simulated PDF failure');
+      return {
+        url: 'https://drive.google.com/file/d/' + entry.id,
+        downloadUrl: 'https://drive.google.com/uc?id=' + entry.id,
+        blob: { transactionId: entry.id, owner: entry.userEmail }
+      };
+    },
+    _sendMail_: function (to, subject, htmlBody, plainBody, attachments) {
+      sent.push({ to: to, subject: subject, htmlBody: htmlBody, body: plainBody, attachments: attachments });
+    }
+  };
+  var originals = {};
+  Object.keys(stubs).forEach(function (name) {
+    originals[name] = globalThis[name];
+    globalThis[name] = stubs[name];
+  });
+  var assertDelivery = function (mail, count) {
+    assert(mail.attachments.length === count, 'each reviewed redemption has an attached PDF');
+    assert(mail.attachments.every(function (blob) { return blob.owner === mail.to; }),
+      'each recipient receives only their own receipt files');
+    assert(!/drive\.google\.com/.test(mail.htmlBody + mail.body), 'email bodies contain no Drive receipt links');
+    assert(/attached/.test(mail.htmlBody) && /attached/.test(mail.body), 'HTML and plain email describe the attachments');
+    assert(mail.subject.indexOf('undefined') < 0, 'review email subject contains valid quantity and star values');
+  };
+
+  try {
+    ['Approved', 'Rejected'].forEach(function (status) {
+      var single = status === 'Approved' ? starsAdminApprove : starsAdminReject;
+      var bulk = status === 'Approved' ? starsAdminBulkApprove : starsAdminBulkReject;
+      reset(status);
+      single({ id: 'a1', note: '' });
+      assert(sent.length === 1 && sent[0].to === 'first@example.com', 'single review emails the requester');
+      assertDelivery(sent[0], 1);
+      assert(sent[0].subject.indexOf('20★') >= 0, 'review email uses the transaction star total');
+      single({ id: 'a1', note: '' });
+      assert(sent.length === 1, 'repeating the same review does not resend the receipt');
+
+      reset(status);
+      var result = bulk({ ids: rows.map(function (entry) { return entry.id; }), note: '' });
+      assert(result.changed === 4, 'bulk review retains its status-change count');
+      assert(sent.length === 2, 'bulk review groups receipt delivery by requester');
+      sent.forEach(function (mail) { assertDelivery(mail, mail.to === 'first@example.com' ? 2 : 1); });
+      var deliveredIds = sent.reduce(function (ids, mail) {
+        return ids.concat(mail.attachments.map(function (blob) { return blob.transactionId; }));
+      }, []).sort().join(',');
+      assert(deliveredIds === 'a1,a2,b1', 'bulk emails exclude unchanged entries and ordinary star claims');
+    });
+
+    reset('Approved');
+    var first = makeEntry('a1', 'first@example.com', 'Approved');
+    var second = makeEntry('b1', 'second@example.com', 'Approved');
+    var mixedRejected = false;
+    try { StarsReceipts_sendRedeemEmail_([first, second], 80, catalogMap); }
+    catch (_) { mixedRejected = true; }
+    assert(mixedRejected && sent.length === 0, 'mixed-requester receipt batches are blocked before sending');
+
+    var invalidRejected = false;
+    try {
+      StarsReceipts_sendRedeemEmail_([
+        makeEntry('bad', 'first@example.com,second@example.com', 'Approved')
+      ], 80, catalogMap);
+    } catch (_) { invalidRejected = true; }
+    assert(invalidRejected && sent.length === 0, 'recipient-list values cannot send one receipt to multiple people');
+
+    unavailableId = 'a1';
+    StarsReceipts_sendRedeemEmail_([first], 80, catalogMap);
+    assert(sent.length === 1 && sent[0].attachments.length === 0, 'PDF failure preserves the transaction email');
+    assert(/unavailable/.test(sent[0].body) && !/attached/.test(sent[0].body),
+      'PDF failure is reported without claiming an attachment or sending a Drive link');
+    assert(!/drive\.google\.com/.test(sent[0].htmlBody + sent[0].body), 'PDF failure never falls back to Drive links');
+
+    sent = [];
+    StarsReceipts_sendRedeemEmail_([first, makeEntry('a2', 'first@example.com', 'Approved')], 80, catalogMap);
+    assert(sent.length === 1 && sent[0].attachments.length === 1 && sent[0].attachments[0].transactionId === 'a2',
+      'one failed PDF does not discard other receipts for the same requester');
+    assert(/a1/.test(sent[0].body) && /unavailable/.test(sent[0].body), 'partial PDF failure identifies the affected transaction');
+  } finally {
+    Object.keys(originals).forEach(function (name) { globalThis[name] = originals[name]; });
+  }
+
+  return { ok: true, passed: passed };
 }
 
 function StarsReceipts_selfTest() {

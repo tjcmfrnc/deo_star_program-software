@@ -495,7 +495,7 @@ function Stars_writeLedger_(rows) {
 
 
 
-function Stars_recalcBalances_() {
+function Stars_recalcBalances_(fallbackNameResolver) {
   Stars_ensureSheets_();
 
   const ss = SS_();
@@ -510,7 +510,9 @@ function Stars_recalcBalances_() {
     const email = String(e.userEmail || '').trim().toLowerCase();
     if (!email) return;
 
-    const name = String(e.userName || '').trim() || resolveUserName_(email) || email;
+    // Background jobs can supply a fallback without requiring an interactive viewer.
+    const name = String(e.userName || '').trim() ||
+      (typeof fallbackNameResolver === 'function' ? fallbackNameResolver(email) : resolveUserName_(email)) || email;
 
     const status = normStatus(e.status);
     const code   = normCode(e.activityCode);

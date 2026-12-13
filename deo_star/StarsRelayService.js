@@ -47,14 +47,18 @@ function StarsGame_contextForWeekKey_(weekKeyValue, nowValue) {
   if (!weekKey) throw new Error('Game week is invalid.');
 
   const now = nowValue instanceof Date ? new Date(+nowValue) : new Date(nowValue || Date.now());
-  const monday = Stars_dateFromYMD_(weekKey);
-  const friday = new Date(+monday);
-  friday.setDate(monday.getDate() + 4);
-
-  const opensAt = new Date(+monday);
-  opensAt.setHours(0, 0, 0, 0);
-  const closesAt = new Date(+friday);
-  closesAt.setHours(23, 59, 59, 999);
+  // Preserve the original boundaries when processing historical weeks.
+  const scheduled = weekKey >= STARS_GAME_WEEK_SCHEDULE_.effectiveWeek;
+  const opensAt = Utilities.parseDate(
+    weekKey + ' ' + (scheduled ? STARS_GAME_WEEK_SCHEDULE_.opensAt : '00:00:00'),
+    STARS_TZ, 'yyyy-MM-dd HH:mm:ss'
+  );
+  const closesAt = Utilities.parseDate(
+    StarsGame_addDays_(weekKey, 4) + ' ' + (scheduled ? STARS_GAME_WEEK_SCHEDULE_.closesAt : '23:59:59'),
+    STARS_TZ, 'yyyy-MM-dd HH:mm:ss'
+  );
+  if (!scheduled) closesAt.setMilliseconds(999);
+  const closed = scheduled ? now >= closesAt : now > closesAt;
 
   const days = [];
   for (let index = 0; index < 5; index++) {
@@ -82,7 +86,7 @@ function StarsGame_contextForWeekKey_(weekKeyValue, nowValue) {
     endDate: StarsGame_addDays_(weekKey, 4),
     opensAt: opensAt,
     closesAt: closesAt,
-    status: now < opensAt ? 'Upcoming' : (now > closesAt ? 'Closed' : 'Active'),
+    status: now < opensAt ? 'Upcoming' : (closed ? 'Closed' : 'Active'),
     days: days,
     playableDays: playableDays,
     finalDate: finalDay ? finalDay.date : '',
@@ -648,10 +652,11 @@ function StarsGame_groupWeekScore_(groupId, sessions, context, rosterSize) {
   let totalParticipation = 0;
 
   (context.playableDays || []).forEach(function (day) {
-    const mission = StarsGame_missionForDate_(context.key, day.date, day.finale);
-    const outcome = StarsGame_dailyOutcome_(groupSessions.filter(function (session) {
+    const mission = StarsRelay_mission_(context, day);
+    const daySessions = groupSessions.filter(function (session) {
       return StarsGame_dateKey_(session.gameDate) === day.date;
-    }), mission, rosterSize);
+    });
+    const outcome = StarsGame_dailyOutcome_(daySessions, mission, StarsRelay_dailyRosterSize_(daySessions, rosterSize));
     totalPoints += outcome.missionPoints;
     totalParticipation += outcome.participationRate;
     days.push({ day: day, mission: mission, outcome: outcome });
@@ -688,159 +693,208 @@ function StarsGame_rewardReference_(weekKey, group) {
   return 'GAME-' + String(weekKey || '').replace(/-/g, '') + '-' + suffix;
 }
 
-function StarsGame_finalizeWeekUnlocked_(weekKey, now, sessions) {
-  const context = StarsGame_contextForWeekKey_(weekKey, now);
-  const submitted = (sessions || []).filter(function (session) {
-    return session.weekKey === context.key && String(session.status || '').toLowerCase() === 'submitted';
-  });
-  const groupIds = Array.from(new Set(submitted.map(function (session) {
-    return String(session.groupId || '').trim();
-  }).filter(Boolean)));
+function StarsGame_finalizeWeekUnlocked_(weekKey, now, sessions, record, published) {
+  record = record || StarsRelayWeeks_get_(weekKey) || { weekKey: weekKey, state: 'Open' };
+  record._rewardedThisAttempt = 0;
+  const context = StarsRelay_context_(weekKey, now, true, record);
+  if (context.status !== 'Closed') return { changed: false, record: record };
+  record.lastAttemptAt = now;
+  record.error = '';
 
-  const candidates = StarsGame_rankWinnerCandidates_(groupIds.map(function (groupId) {
-    const groupSessions = submitted.filter(function (session) { return session.groupId === groupId; });
-    const rosterSize = groupSessions.reduce(function (max, session) {
-      return Math.max(max, Number(session.rosterSize || 1));
-    }, 1);
-    return StarsGame_groupWeekScore_(groupId, groupSessions, context, rosterSize);
-  }));
-
-  if (!candidates.length) {
-    StarsGame_writeWinner_({
-      weekKey: context.key,
-      title: STARS_GAME_TITLE_,
-      status: 'No Winner',
-      rewardStars: STARS_GAME_WIN_REWARD_,
-      postedAt: now
+  if (!record.outcome) {
+    // Never rerank an already published week or expand its recorded reward recipients.
+    published = published || StarsGame_readWinners_().find(function (item) { return item.weekKey === weekKey; });
+    if (published) record.outcome = Object.assign({}, published);
+    else {
+      const submitted = StarsRelay_validSubmissions_(sessions, context);
+      const groupIds = Array.from(new Set(submitted.map(function (session) { return session.groupId; })));
+      const candidates = StarsGame_rankWinnerCandidates_(groupIds.map(function (groupId) {
+        return StarsGame_groupWeekScore_(groupId, submitted, context, 1);
+      }));
+      const score = candidates[0];
+      if (!score) {
+        record.outcome = {
+          weekKey: weekKey, title: STARS_GAME_TITLE_, status: 'No Winner',
+          rewardStars: STARS_GAME_WIN_REWARD_, rewardedCount: 0, postedAt: now,
+          reason: submitted.length ? 'No group completed the finale with the correct four-signal code.' :
+            'No valid submissions were recorded for this week.'
+        };
+      } else {
+        const group = StarsGame_groupPublicById_(score.groupId, (score.sessions[0] || {}).groupName);
+        const eligible = StarsGame_eligibleParticipants_(score.sessions, context.finalDate, context.requiredParticipationDays);
+        record.outcome = {
+          weekKey: weekKey, title: STARS_GAME_TITLE_, status: 'Winner',
+          groupId: group.id, groupName: group.name, groupCode: group.code,
+          groupColor: group.color, groupIcon: group.icon,
+          finalAnswer: score.finalOutcome.correctCode, missionPoints: score.missionPoints,
+          participationRate: score.participationRate,
+          participantEmails: eligible.map(function (member) { return member.email; }),
+          participantNames: eligible.map(function (member) { return member.name; }),
+          rewardStars: STARS_GAME_WIN_REWARD_, rewardedCount: 0,
+          finalCompletedAt: score.finalOutcome.correctCompletedAt || score.finalOutcome.completedAt,
+          postedAt: now
+        };
+      }
+    }
+    record.outcome.rewardReference = StarsGame_rewardReference_(weekKey, {
+      code: record.outcome.groupCode, id: record.outcome.groupId
     });
-    return { changed: true, rewarded: 0, status: 'No Winner' };
   }
 
-  const winnerScore = candidates[0];
-  const fallbackSession = winnerScore.sessions[0] || {};
-  const group = StarsGame_groupPublicById_(winnerScore.groupId, fallbackSession.groupName);
-  const eligible = StarsGame_eligibleParticipants_(
-    winnerScore.sessions,
-    context.finalDate,
-    context.requiredParticipationDays
-  );
-  const reference = StarsGame_rewardReference_(context.key, group);
-  const existingRewards = {};
+  const outcome = record.outcome;
+  if (outcome.weekKey !== weekKey || outcome.status === 'Winner' &&
+      (!outcome.groupId || !Number.isFinite(Number(outcome.rewardStars)) || Number(outcome.rewardStars) <= 0)) {
+    throw new Error('Invalid saved weekly result; review it before issuing rewards.');
+  }
+  record.state = 'Rewarding';
+  StarsRelayWeeks_save_(record);
+  // Publish the frozen outcome before external writes; a retry resumes the same decision.
+  const rowIndex = StarsRelay_postOutcome_(outcome, 0, published && published._rowIndex);
+  SpreadsheetApp.flush();
+  if (outcome.status !== 'Winner') {
+    record.state = 'Complete';
+    record.completedAt = now;
+    StarsRelayWeeks_save_(record);
+    return { changed: true, record: record };
+  }
 
-  (Stars_readLedger_() || []).forEach(function (entry) {
-    const code = String(entry.activityCode || '').trim().toUpperCase();
-    const ref = String(entry.reference || '').trim().toUpperCase();
-    const email = String(entry.userEmail || '').trim().toLowerCase();
-    if (code === STARS_GAME_REWARD_CODE_ && ref === reference.toUpperCase() && email) {
-      existingRewards[email] = true;
-    }
-  });
-
-  let rewarded = 0;
-  eligible.forEach(function (participant) {
-    if (existingRewards[participant.email]) return;
+  const audit = StarsRelay_rewardAudit_(outcome, Stars_readLedger_());
+  if (audit.conflicts.length) {
+    StarsRelay_postOutcome_(outcome, audit.creditedCount, rowIndex);
+    record.state = 'ReviewRequired';
+    record.error = 'Conflicting reward entries: ' + audit.conflicts.join(', ');
+    StarsRelayWeeks_save_(record);
+    return { changed: true, record: record };
+  }
+  audit.missing.forEach(function (participant) {
     Stars_appendLedger_({
-      id: Utilities.getUuid(),
-      timestamp: now,
-      userEmail: participant.email,
-      userName: participant.name,
-      activityCode: STARS_GAME_REWARD_CODE_,
-      activityLabel: 'Galaxy Signal Relay Winner',
-      subtype: 'Winning group: ' + group.name,
-      stars: STARS_GAME_WIN_REWARD_,
-      reference: reference,
-      proofURL: '',
-      status: 'Approved',
-      approverEmail: 'system',
-      approvalNote: 'Automatic weekly game reward',
-      approvedAt: now,
-      catalogCode: '',
-      qty: 0
+      id: Utilities.getUuid(), timestamp: context.closesAt,
+      userEmail: participant.email, userName: participant.name,
+      activityCode: STARS_GAME_REWARD_CODE_, activityLabel: 'Galaxy Signal Relay Winner',
+      subtype: 'Winning group: ' + outcome.groupName, stars: outcome.rewardStars,
+      reference: outcome.rewardReference, proofURL: '', status: 'Approved', approverEmail: 'system',
+      approvalNote: 'Automatic weekly game reward for ' + weekKey, approvedAt: context.closesAt,
+      catalogCode: '', qty: 0
     });
-    existingRewards[participant.email] = true;
-    rewarded++;
+    record._rewardedThisAttempt++;
   });
-
-  StarsGame_writeWinner_({
-    weekKey: context.key,
-    title: STARS_GAME_TITLE_,
-    groupId: group.id,
-    groupName: group.name,
-    groupCode: group.code,
-    groupColor: group.color,
-    groupIcon: group.icon,
-    finalAnswer: winnerScore.finalOutcome.correctCode,
-    missionPoints: winnerScore.missionPoints,
-    participationRate: winnerScore.participationRate,
-    participantEmails: eligible.map(function (participant) { return participant.email; }),
-    participantNames: eligible.map(function (participant) { return participant.name; }),
-    rewardStars: STARS_GAME_WIN_REWARD_,
-    rewardedCount: eligible.length,
-    status: 'Winner',
-    finalCompletedAt: winnerScore.finalOutcome.correctCompletedAt || winnerScore.finalOutcome.completedAt,
-    postedAt: now
-  });
-
-  return { changed: true, rewarded: rewarded, status: 'Winner', groupId: group.id };
+  StarsRelay_postOutcome_(outcome, audit.expectedCount, rowIndex);
+  record.state = 'BalancePending';
+  StarsRelayWeeks_save_(record);
+  return { changed: true, record: record };
 }
 
-function StarsGame_finalizePendingWeeks_(nowValue) {
+function StarsGame_finalizePendingWeeks_(nowValue, onlyWeekKey) {
   const now = nowValue instanceof Date ? nowValue : new Date(nowValue || Date.now());
-  StarsGame_ensureSheets_();
-  const initialSessions = StarsGame_readSessions_();
-  const weekKeys = Array.from(new Set(initialSessions.map(function (session) {
-    return session.weekKey;
-  }).filter(Boolean))).filter(function (weekKey) {
-    try { return now > StarsGame_contextForWeekKey_(weekKey, now).closesAt; }
-    catch (_) { return false; }
-  });
-  if (!weekKeys.length) return { changed: false, rewarded: 0 };
-
-  const lock = LockService.getDocumentLock();
+  const lock = LockService.getScriptLock();
   lock.waitLock(30000);
-  let changed = false;
-  let rewarded = 0;
   try {
     const sessions = StarsGame_readSessions_();
-    const finalized = {};
-    StarsGame_readWinners_().forEach(function (winner) { finalized[winner.weekKey] = true; });
+    const winners = StarsGame_readWinners_();
+    const records = {};
+    StarsRelayWeeks_readAll_().forEach(function (record) { records[record.weekKey] = record; });
+    const keys = new Set(sessions.map(function (session) { return session.weekKey; }).filter(Boolean));
+    winners.forEach(function (winner) { keys.add(winner.weekKey); });
+    Object.keys(records).forEach(function (key) { keys.add(key); });
+    const current = StarsGame_weekContext_(now);
+    // Include quiet weeks even when nobody opens the game or creates a session.
+    for (let key = STARS_GAME_WEEK_SCHEDULE_.effectiveWeek; key <= current.key; key = StarsGame_addDays_(key, 7)) {
+      keys.add(key);
+    }
+    if (current.key >= STARS_GAME_WEEK_SCHEDULE_.effectiveWeek && current.status === 'Active' && !onlyWeekKey) {
+      const record = records[current.key] || { weekKey: current.key, state: 'Open' };
+      StarsRelay_context_(current.key, now, true, record);
+      records[current.key] = record;
+    }
 
-    weekKeys.sort().forEach(function (weekKey) {
-      if (finalized[weekKey]) return;
-      const result = StarsGame_finalizeWeekUnlocked_(weekKey, now, sessions);
-      changed = changed || !!result.changed;
-      rewarded += Number(result.rewarded || 0);
-      finalized[weekKey] = true;
+    const result = { changed: false, rewarded: 0, errors: [], pending: 0, reviewRequired: 0 };
+    const balancePending = [];
+    let attempts = 0;
+    const startedAt = Date.now();
+    Array.from(keys).sort().reverse().forEach(function (weekKey) {
+      if (onlyWeekKey && weekKey !== onlyWeekKey) return;
+      const record = records[weekKey] || { weekKey: weekKey, state: 'Open' };
+      records[weekKey] = record;
+      if (record.state === 'Complete' || record.state === 'ReviewRequired' && !onlyWeekKey ||
+          attempts >= STARS_RELAY_MAX_WEEKS_PER_RUN_ || Date.now() - startedAt > 240000) return;
+      try {
+        const context = StarsRelay_context_(weekKey, now, false, record);
+        if (context.status !== 'Closed') return;
+        attempts++;
+        const published = winners.find(function (winner) { return winner.weekKey === weekKey; });
+        const settled = StarsGame_finalizeWeekUnlocked_(weekKey, now, sessions, record, published);
+        result.changed = result.changed || settled.changed;
+        if (record.state === 'BalancePending') balancePending.push(record);
+      } catch (error) {
+        record.state = 'Retry';
+        record.lastAttemptAt = now;
+        record.error = String(error && error.message || error);
+        try { StarsRelayWeeks_save_(record); } catch (saveError) { console.error('Relay retry state save failed:', saveError); }
+        result.errors.push(weekKey + ': ' + record.error);
+        console.error('Relay settlement failed for ' + weekKey + ':', error);
+      }
+      result.rewarded += Number(record._rewardedThisAttempt || 0);
     });
 
-    if (rewarded > 0) {
+    // Rebuild even when all ledger credits already exist: a previous balance write may have failed.
+    if (balancePending.length || result.errors.length) {
       _invalidateLedgerCache_();
-      Stars_recalcBalances_();
+      try {
+        SpreadsheetApp.flush();
+        Stars_recalcBalances_(prettifyFromEmail_);
+        SpreadsheetApp.flush();
+        balancePending.forEach(function (record) {
+          record.state = 'Complete'; record.completedAt = now; record.error = '';
+          StarsRelayWeeks_save_(record);
+        });
+      } catch (error) {
+        balancePending.forEach(function (record) {
+          record.state = 'BalancePending'; record.error = String(error && error.message || error);
+          try { StarsRelayWeeks_save_(record); } catch (_) {}
+        });
+        result.errors.push('Balance refresh: ' + String(error && error.message || error));
+        console.error('Relay balance refresh failed:', error);
+      }
     }
+    Object.keys(records).forEach(function (key) {
+      if (records[key].state === 'ReviewRequired') result.reviewRequired++;
+      else if (records[key].state !== 'Complete' && records[key].state !== 'Open') result.pending++;
+    });
+    return result;
   } finally {
-    try { lock.releaseLock(); } catch (_) {}
+    StarsRelay_releaseLock_(lock);
   }
-  return { changed: changed, rewarded: rewarded };
 }
 
-function StarsGame_clientWinners_() {
+function StarsGame_clientWinners_(viewerEmail) {
+  const records = {};
+  StarsRelayWeeks_readAll_().forEach(function (record) { records[record.weekKey] = record; });
   return StarsGame_readWinners_()
-    .filter(function (winner) { return winner.status === 'Winner' && winner.groupId; })
+    .filter(function (winner) { return winner.status === 'No Winner' || winner.status === 'Winner' && winner.groupId; })
     .sort(function (a, b) {
-      return (+new Date(b.postedAt || 0)) - (+new Date(a.postedAt || 0));
+      return b.weekKey.localeCompare(a.weekKey);
     })
     .slice(0, 20)
     .map(function (winner) {
+      const record = records[winner.weekKey];
       return {
         weekKey: winner.weekKey,
         title: winner.title,
-        group: {
+        status: winner.status,
+        reason: record && record.outcome && record.outcome.reason ||
+          (winner.status === 'No Winner' ? 'No group completed the finale with the correct four-signal code.' : ''),
+        rewardState: record ? record.state : 'NotVerified',
+        eligibleCount: Array.isArray(winner.participantEmails) ? winner.participantEmails.length : 0,
+        viewerEligible: (winner.participantEmails || []).some(function (email) {
+          return String(email || '').trim().toLowerCase() === String(viewerEmail || '').trim().toLowerCase();
+        }),
+        group: winner.groupId ? {
           id: winner.groupId,
           name: winner.groupName,
           code: winner.groupCode,
           color: winner.groupColor || '#2563EB',
           icon: winner.groupIcon || 'fa-people-group'
-        },
+        } : null,
         finalAnswer: winner.finalAnswer,
         missionPoints: winner.missionPoints,
         participationRate: winner.participationRate,
@@ -856,9 +910,9 @@ function StarsGame_clientWinners_() {
 function StarsGame_dashboardForViewer_(viewer, nowValue) {
   const now = nowValue instanceof Date ? nowValue : new Date(nowValue || Date.now());
   const todayKey = StarsGame_dateKey_(now);
-  const context = StarsGame_weekContext_(now);
+  const context = StarsRelay_context_(StarsGame_weekKeyForDate_(todayKey), now, false);
   const group = StarsGroups_publicForEmail_(viewer.email);
-  const winners = StarsGame_clientWinners_();
+  const winners = StarsGame_clientWinners_(viewer.email);
   const weekClient = {
     key: context.key,
     title: context.title,
@@ -868,7 +922,9 @@ function StarsGame_dashboardForViewer_(viewer, nowValue) {
     endDate: context.endDate,
     finalDate: context.finalDate,
     status: context.status,
+    opensAt: Stars_toIso_(context.opensAt),
     closesAt: Stars_toIso_(context.closesAt),
+    timeZone: STARS_TZ,
     requiredParticipationDays: context.requiredParticipationDays,
     rewardStars: STARS_GAME_WIN_REWARD_
   };
@@ -881,7 +937,7 @@ function StarsGame_dashboardForViewer_(viewer, nowValue) {
       today: { date: todayKey, state: 'Unassigned', playable: false },
       team: null,
       journey: context.days.map(function (day) {
-        const mission = StarsGame_missionForDate_(context.key, day.date, day.finale);
+        const mission = StarsRelay_mission_(context, day);
         return {
           date: day.date,
           label: day.label,
@@ -900,21 +956,24 @@ function StarsGame_dashboardForViewer_(viewer, nowValue) {
   const sessions = StarsGame_readSessions_().filter(function (session) {
     return session.weekKey === context.key && session.groupId === group.id;
   });
+  const validSubmissions = StarsRelay_validSubmissions_(sessions, context);
   const viewerSessions = sessions.filter(function (session) {
     return session.userEmail === String(viewer.email || '').toLowerCase();
   });
   const todayDay = context.days.find(function (day) { return day.date === todayKey; }) || null;
   const todaySession = viewerSessions.find(function (session) { return session.gameDate === todayKey; }) || null;
   const todayMission = todayDay
-    ? StarsGame_missionForDate_(context.key, todayDay.date, todayDay.finale)
+    ? StarsRelay_mission_(context, todayDay)
     : null;
   const todayGroupSessions = sessions.filter(function (session) { return session.gameDate === todayKey; });
+  const todaySubmitted = validSubmissions.filter(function (session) { return session.gameDate === todayKey; });
   const todayOutcome = todayMission
-    ? StarsGame_dailyOutcome_(todayGroupSessions, todayMission, rosterSize)
+    ? StarsGame_dailyOutcome_(todaySubmitted, todayMission, StarsRelay_dailyRosterSize_(todaySubmitted, rosterSize))
     : null;
 
   let todayState = 'Closed';
   if (todayDay && !todayDay.playable) todayState = 'Truce';
+  else if (todayDay && context.status === 'Upcoming') todayState = 'Upcoming';
   else if (todayDay && context.status === 'Active') {
     if (todaySession && String(todaySession.status || '').toLowerCase() === 'submitted') todayState = 'Submitted';
     else if (todaySession && now >= new Date(todaySession.expiresAt || 0)) todayState = 'Expired';
@@ -923,14 +982,14 @@ function StarsGame_dashboardForViewer_(viewer, nowValue) {
   }
 
   const journey = context.days.map(function (day) {
-    const mission = StarsGame_missionForDate_(context.key, day.date, day.finale);
-    const daySessions = sessions.filter(function (session) { return session.gameDate === day.date; });
-    const outcome = StarsGame_dailyOutcome_(daySessions, mission, rosterSize);
+    const mission = StarsRelay_mission_(context, day);
+    const daySessions = validSubmissions.filter(function (session) { return session.gameDate === day.date; });
+    const outcome = StarsGame_dailyOutcome_(daySessions, mission, StarsRelay_dailyRosterSize_(daySessions, rosterSize));
     const revealed = context.status === 'Closed' || day.date < todayKey;
     let status = 'Upcoming';
     if (!day.playable) status = 'Truce';
     else if (revealed) status = outcome.correct ? 'Correct' : (outcome.complete ? 'Incorrect' : 'Missed');
-    else if (day.date === todayKey) status = outcome.complete ? 'Transmitted' : (outcome.participantCount ? 'In Progress' : 'Open');
+    else if (day.date === todayKey && context.status === 'Active') status = outcome.complete ? 'Transmitted' : (outcome.participantCount ? 'In Progress' : 'Open');
 
     return {
       date: day.date,
@@ -949,8 +1008,8 @@ function StarsGame_dashboardForViewer_(viewer, nowValue) {
   });
 
   const submittedViewerDates = {};
-  viewerSessions.forEach(function (session) {
-    if (String(session.status || '').toLowerCase() === 'submitted') submittedViewerDates[session.gameDate] = true;
+  validSubmissions.forEach(function (session) {
+    if (session.userEmail === String(viewer.email || '').toLowerCase()) submittedViewerDates[session.gameDate] = true;
   });
   const participatedDays = Object.keys(submittedViewerDates).length;
   const eligibleForReward = participatedDays >= context.requiredParticipationDays &&
@@ -982,12 +1041,12 @@ function StarsGame_dashboardForViewer_(viewer, nowValue) {
       calendarName: todayDay && todayDay.calendar ? todayDay.calendar.name : '',
       durationSeconds: STARS_GAME_DURATION_MS_ / 1000,
       remainingSeconds: todaySession
-        ? Math.max(0, Math.floor((+new Date(todaySession.expiresAt || 0) - +now) / 1000))
+        ? Math.max(0, Math.floor((Math.min(+new Date(todaySession.expiresAt || 0), +context.closesAt) - +now) / 1000))
         : STARS_GAME_DURATION_MS_ / 1000,
       session: todaySession ? {
         id: todaySession.sessionId,
         startedAt: Stars_toIso_(todaySession.startedAt),
-        expiresAt: Stars_toIso_(todaySession.expiresAt),
+        expiresAt: Stars_toIso_(new Date(Math.min(+new Date(todaySession.expiresAt || 0), +context.closesAt))),
         submittedAt: Stars_toIso_(todaySession.submittedAt),
         answers: sessionAnswers
       } : null,
@@ -1048,19 +1107,19 @@ function starsGameGetDashboard() {
 
 function starsGameStart() {
   const viewer = requireSignedIn_();
-  const now = new Date();
-  const context = StarsGame_weekContext_(now);
-  const todayKey = StarsGame_dateKey_(now);
-  const day = context.days.find(function (item) { return item.date === todayKey; }) || null;
-  const group = StarsGroups_publicForEmail_(viewer.email);
-  if (!group) throw new Error('Ask an administrator to assign your account to a group first.');
-  if (context.status !== 'Active' || !day || !day.playable) {
-    throw new Error('Today\'s game mission is closed.');
-  }
-
-  const lock = LockService.getDocumentLock();
+  const lock = LockService.getScriptLock();
   lock.waitLock(30000);
   try {
+    const now = new Date();
+    const todayKey = StarsGame_dateKey_(now);
+    const context = StarsRelay_context_(StarsGame_weekKeyForDate_(todayKey), now, true);
+    const day = context.days.find(function (item) { return item.date === todayKey; }) || null;
+    const group = StarsGroups_publicForEmail_(viewer.email);
+    if (!group) throw new Error('Ask an administrator to assign your account to a group first.');
+    if (context.status !== 'Active' || !day || !day.playable) {
+      throw new Error('Today\'s game mission is closed.');
+    }
+
     const existing = StarsGame_readSessions_().find(function (session) {
       return session.gameDate === todayKey && session.userEmail === String(viewer.email || '').toLowerCase();
     });
@@ -1080,7 +1139,7 @@ function starsGameStart() {
         groupName: group.name,
         rosterSize: Math.max(1, roster.length),
         startedAt: now,
-        expiresAt: new Date(+now + STARS_GAME_DURATION_MS_),
+        expiresAt: new Date(Math.min(+now + STARS_GAME_DURATION_MS_, +context.closesAt)),
         submittedAt: '',
         fragmentIndexes: StarsGame_fragmentIndexesForMember_(memberIndex, roster.length, STARS_GAME_FRAGMENT_COUNT_),
         answers: {},
@@ -1088,53 +1147,54 @@ function starsGameStart() {
       });
     }
   } finally {
-    try { lock.releaseLock(); } catch (_) {}
+    StarsRelay_releaseLock_(lock);
   }
   return StarsGame_dashboardBundleForViewer_(viewer, new Date());
 }
 
 function starsGameSubmit(payload) {
   const viewer = requireSignedIn_();
-  const now = new Date();
-  const todayKey = StarsGame_dateKey_(now);
-  const group = StarsGroups_publicForEmail_(viewer.email);
-  if (!group) throw new Error('Your account is not assigned to a group.');
-
-  const lock = LockService.getDocumentLock();
+  const lock = LockService.getScriptLock();
   lock.waitLock(30000);
   try {
+    const now = new Date();
+    const todayKey = StarsGame_dateKey_(now);
+    const group = StarsGroups_publicForEmail_(viewer.email);
+    if (!group) throw new Error('Your account is not assigned to a group.');
+
     const session = StarsGame_readSessions_().find(function (item) {
       return item.gameDate === todayKey && item.userEmail === String(viewer.email || '').toLowerCase();
     });
     if (!session) throw new Error('Start today\'s mission before transmitting answers.');
     if (session.groupId !== group.id) throw new Error('Your group assignment changed during this mission.');
-    if (String(session.status || '').toLowerCase() === 'submitted') {
-      return StarsGame_dashboardBundleForViewer_(viewer, now);
-    }
-    if (now >= new Date(session.expiresAt || 0)) throw new Error('Your 10-minute mission window has ended.');
-
-    const context = StarsGame_contextForWeekKey_(session.weekKey, now);
+    const context = StarsRelay_context_(session.weekKey, now, true);
     const day = context.days.find(function (item) { return item.date === session.gameDate; });
-    const mission = StarsGame_missionForDate_(context.key, session.gameDate, !!(day && day.finale));
-    const incoming = StarsGame_answerMap_(payload && payload.answers);
-    const expected = Array.isArray(session.fragmentIndexes) ? session.fragmentIndexes.map(Number) : [];
-    const answers = {};
+    if (context.status !== 'Active' || !day || !day.playable) {
+      throw new Error('Today\'s game mission is closed.');
+    }
+    if (String(session.status || '').toLowerCase() !== 'submitted') {
+      if (now >= new Date(session.expiresAt || 0)) throw new Error('Your mission window has ended.');
+      const mission = StarsRelay_mission_(context, day);
+      const incoming = StarsGame_answerMap_(payload && payload.answers);
+      const expected = Array.isArray(session.fragmentIndexes) ? session.fragmentIndexes.map(Number) : [];
+      const answers = {};
 
-    expected.forEach(function (index) {
-      const option = String(incoming[index] || incoming[String(index)] || '').trim().toUpperCase();
-      const fragment = mission.fragments[index];
-      const valid = fragment && fragment.options.some(function (item) { return item.key === option; });
-      if (!valid) throw new Error('Answer every assigned signal before transmitting.');
-      answers[index] = option;
-    });
-    if (!expected.length) throw new Error('No signal fragments were assigned to this session.');
+      expected.forEach(function (index) {
+        const option = String(incoming[index] || incoming[String(index)] || '').trim().toUpperCase();
+        const fragment = mission.fragments[index];
+        const valid = fragment && fragment.options.some(function (item) { return item.key === option; });
+        if (!valid) throw new Error('Answer every assigned signal before transmitting.');
+        answers[index] = option;
+      });
+      if (!expected.length) throw new Error('No signal fragments were assigned to this session.');
 
-    session.answers = answers;
-    session.submittedAt = now;
-    session.status = 'Submitted';
-    StarsGame_writeSession_(session, session._rowIndex);
+      session.answers = answers;
+      session.submittedAt = now;
+      session.status = 'Submitted';
+      StarsGame_writeSession_(session, session._rowIndex);
+    }
   } finally {
-    try { lock.releaseLock(); } catch (_) {}
+    StarsRelay_releaseLock_(lock);
   }
   return StarsGame_dashboardBundleForViewer_(viewer, new Date());
 }

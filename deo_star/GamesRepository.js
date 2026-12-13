@@ -430,6 +430,11 @@ function StarsGame_writeWinner_(winner, rowIndex) {
   ];
 
   let targetRow = Number(rowIndex || winner._rowIndex || 0);
+  if (targetRow < 2 && sh.getLastRow() >= 2) {
+    const keys = sh.getRange(2, 1, sh.getLastRow() - 1, 1).getValues();
+    const index = keys.findIndex(function (item) { return StarsGame_repoDateKey_(item[0]) === winner.weekKey; });
+    if (index >= 0) targetRow = index + 2;
+  }
   if (targetRow >= 2) {
     sh.getRange(targetRow, 1, 1, row.length).setValues([row]);
   } else {
