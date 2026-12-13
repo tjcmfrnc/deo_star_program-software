@@ -1,0 +1,566 @@
+<style>
+/* ===================================
+   COMPANY CALENDAR
+   =================================== */
+body.page-dashboard .company-calendar-tool {
+  overflow: hidden;
+  background: #ffffff;
+  border: 1px solid #dbe3ec;
+  border-radius: 8px;
+  box-shadow: 0 2px 8px rgba(15, 23, 42, 0.05);
+}
+
+body.page-dashboard .company-calendar-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  padding: 18px 20px;
+  border-bottom: 1px solid #e2e8f0;
+}
+
+body.page-dashboard .company-calendar-header h3 {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  margin: 0;
+  color: #0f172a;
+  font-size: 18px;
+  font-weight: 750;
+}
+
+body.page-dashboard .company-calendar-header h3 i {
+  color: #005eb8;
+  font-size: 16px;
+}
+
+body.page-dashboard .company-calendar-header p {
+  margin: 4px 0 0;
+  color: #64748b;
+  font-size: 13px;
+}
+
+body.page-dashboard .company-calendar-nav,
+body.page-dashboard .calendar-admin-actions,
+body.page-dashboard .calendar-admin-filters,
+body.page-dashboard .calendar-admin-toolbar {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+
+body.page-dashboard .company-calendar-nav .icon-btn,
+body.page-dashboard .calendar-admin-actions .icon-btn {
+  width: 38px;
+  height: 38px;
+  flex: 0 0 38px;
+}
+
+body.page-dashboard .company-calendar-summary {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  background: #f8fafc;
+  border-bottom: 1px solid #e2e8f0;
+}
+
+body.page-dashboard .company-calendar-stat {
+  min-width: 0;
+  padding: 13px 18px;
+  border-right: 1px solid #e2e8f0;
+}
+
+body.page-dashboard .company-calendar-stat:last-child {
+  border-right: 0;
+}
+
+body.page-dashboard .company-calendar-stat span {
+  display: block;
+  overflow: hidden;
+  color: #64748b;
+  font-size: 11px;
+  font-weight: 700;
+  text-overflow: ellipsis;
+  text-transform: uppercase;
+  white-space: nowrap;
+}
+
+body.page-dashboard .company-calendar-stat strong {
+  display: block;
+  margin-top: 3px;
+  color: #0f172a;
+  font-size: 21px;
+  line-height: 1.2;
+}
+
+body.page-dashboard .company-calendar-board {
+  padding: 16px 20px 0;
+}
+
+body.page-dashboard .company-calendar-weekdays,
+body.page-dashboard .company-calendar-grid {
+  display: grid;
+  grid-template-columns: repeat(7, minmax(0, 1fr));
+}
+
+body.page-dashboard .company-calendar-weekdays {
+  border: 1px solid #dbe3ec;
+  border-bottom: 0;
+  background: #f8fafc;
+}
+
+body.page-dashboard .company-calendar-weekdays span {
+  padding: 8px 4px;
+  color: #64748b;
+  font-size: 11px;
+  font-weight: 750;
+  text-align: center;
+  text-transform: uppercase;
+}
+
+body.page-dashboard .company-calendar-grid {
+  gap: 1px;
+  overflow: hidden;
+  background: #dbe3ec;
+  border: 1px solid #dbe3ec;
+}
+
+body.page-dashboard .company-calendar-empty-day,
+body.page-dashboard .company-calendar-day {
+  min-width: 0;
+  min-height: 92px;
+  background: #ffffff;
+}
+
+body.page-dashboard .company-calendar-empty-day {
+  background: #f8fafc;
+}
+
+body.page-dashboard .company-calendar-day {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  align-items: stretch;
+  gap: 5px;
+  padding: 9px;
+  color: #1e293b;
+  background: #f0fdf4;
+  text-align: left;
+  border: 0;
+  cursor: pointer;
+}
+
+body.page-dashboard .company-calendar-day:hover,
+body.page-dashboard .company-calendar-day:focus-visible {
+  outline: 0;
+}
+
+body.page-dashboard .company-calendar-day.is-operating:hover,
+body.page-dashboard .company-calendar-day.is-operating:focus-visible {
+  background: #dcfce7;
+}
+
+body.page-dashboard .company-calendar-day.is-selected {
+  box-shadow: inset 0 0 0 2px #005eb8;
+}
+
+body.page-dashboard .company-calendar-day.is-today .company-calendar-day-number {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 25px;
+  height: 25px;
+  color: #ffffff;
+  background: #005eb8;
+  border-radius: 50%;
+}
+
+body.page-dashboard .company-calendar-day.is-holiday {
+  background: #fff1f2;
+}
+
+body.page-dashboard .company-calendar-day.is-holiday:hover,
+body.page-dashboard .company-calendar-day.is-holiday:focus-visible {
+  background: #ffe4e6;
+}
+
+body.page-dashboard .company-calendar-day.is-closure {
+  background: #fffbeb;
+}
+
+body.page-dashboard .company-calendar-day.is-closure:hover,
+body.page-dashboard .company-calendar-day.is-closure:focus-visible {
+  background: #fef3c7;
+}
+
+body.page-dashboard .company-calendar-day.is-weekend {
+  background: #f1f5f9;
+}
+
+body.page-dashboard .company-calendar-day.is-weekend:hover,
+body.page-dashboard .company-calendar-day.is-weekend:focus-visible {
+  background: #e2e8f0;
+}
+
+body.page-dashboard .company-calendar-day-number {
+  width: 25px;
+  height: 25px;
+  color: #0f172a;
+  font-size: 13px;
+  font-weight: 800;
+  line-height: 25px;
+  text-align: center;
+}
+
+body.page-dashboard .company-calendar-day-name {
+  display: -webkit-box;
+  overflow: hidden;
+  color: #334155;
+  font-size: 12px;
+  font-weight: 700;
+  line-height: 1.25;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+}
+
+body.page-dashboard .company-calendar-day-rule {
+  margin-top: auto;
+  color: #64748b;
+  font-size: 10px;
+  font-weight: 650;
+}
+
+body.page-dashboard .company-calendar-detail {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 18px;
+  min-height: 74px;
+  margin: 16px 20px 0;
+  padding: 14px 0;
+  border-top: 1px solid #e2e8f0;
+  border-bottom: 1px solid #e2e8f0;
+}
+
+body.page-dashboard .company-calendar-detail-main {
+  min-width: 0;
+}
+
+body.page-dashboard .company-calendar-detail-date {
+  display: block;
+  margin-bottom: 3px;
+  color: #64748b;
+  font-size: 12px;
+  font-weight: 650;
+}
+
+body.page-dashboard .company-calendar-detail-main strong {
+  display: block;
+  overflow-wrap: anywhere;
+  color: #0f172a;
+  font-size: 15px;
+}
+
+body.page-dashboard .company-calendar-detail-main small {
+  display: block;
+  margin-top: 4px;
+  color: #64748b;
+  font-size: 12px;
+}
+
+body.page-dashboard .company-calendar-detail-statuses {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  flex-wrap: wrap;
+  gap: 7px;
+}
+
+body.page-dashboard .company-calendar-status,
+body.page-dashboard .calendar-admin-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 5px 8px;
+  color: #334155;
+  background: #f1f5f9;
+  border: 1px solid #dbe3ec;
+  border-radius: 6px;
+  font-size: 11px;
+  font-weight: 700;
+  white-space: nowrap;
+}
+
+body.page-dashboard .company-calendar-status.is-open,
+body.page-dashboard .calendar-admin-badge.is-operating,
+body.page-dashboard .calendar-admin-badge.is-enabled {
+  color: #166534;
+  background: #f0fdf4;
+  border-color: #bbf7d0;
+}
+
+body.page-dashboard .company-calendar-status.is-paused,
+body.page-dashboard .calendar-admin-badge.is-holiday {
+  color: #991b1b;
+  background: #fef2f2;
+  border-color: #fecaca;
+}
+
+body.page-dashboard .company-calendar-status.is-protected,
+body.page-dashboard .calendar-admin-badge.is-closure {
+  color: #92400e;
+  background: #fffbeb;
+  border-color: #fde68a;
+}
+
+body.page-dashboard .calendar-admin-badge.is-disabled {
+  color: #475569;
+  background: #f1f5f9;
+  border-color: #cbd5e1;
+}
+
+body.page-dashboard .company-calendar-legend {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 16px;
+  padding: 13px 20px 17px;
+  color: #64748b;
+  font-size: 11px;
+  font-weight: 650;
+}
+
+body.page-dashboard .company-calendar-legend span {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+
+body.page-dashboard .calendar-legend-dot {
+  width: 8px;
+  height: 8px;
+  background: #16a34a;
+  border-radius: 50%;
+}
+
+body.page-dashboard .calendar-legend-dot.is-holiday { background: #dc2626; }
+body.page-dashboard .calendar-legend-dot.is-closure { background: #d97706; }
+body.page-dashboard .calendar-legend-dot.is-weekend { background: #94a3b8; }
+
+body.page-dashboard .calendar-admin-toolbar {
+  justify-content: space-between;
+  gap: 16px;
+  margin-bottom: 16px;
+}
+
+body.page-dashboard .calendar-admin-filters {
+  min-width: 0;
+  flex: 1 1 auto;
+}
+
+body.page-dashboard .calendar-admin-search {
+  width: min(360px, 100%);
+}
+
+body.page-dashboard .calendar-admin-table-wrap {
+  overflow-x: auto;
+  background: #ffffff;
+  border: 1px solid #dbe3ec;
+  border-radius: 8px;
+}
+
+body.page-dashboard .calendar-admin-table {
+  min-width: 920px;
+  margin: 0;
+}
+
+body.page-dashboard .calendar-admin-event strong,
+body.page-dashboard .calendar-admin-event small {
+  display: block;
+}
+
+body.page-dashboard .calendar-admin-event strong {
+  color: #0f172a;
+}
+
+body.page-dashboard .calendar-admin-event small {
+  max-width: 300px;
+  margin-top: 3px;
+  overflow: hidden;
+  color: #64748b;
+  font-size: 11px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+body.page-dashboard .calendar-admin-row-actions {
+  display: flex;
+  justify-content: flex-end;
+  gap: 6px;
+}
+
+body.page-dashboard .calendar-admin-action {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 34px;
+  height: 34px;
+  color: #334155;
+  background: #ffffff;
+  border: 1px solid #cbd5e1;
+  border-radius: 6px;
+}
+
+body.page-dashboard .calendar-admin-action:hover {
+  color: #005eb8;
+  background: #eff6ff;
+  border-color: #93c5fd;
+}
+
+body.page-dashboard .calendar-admin-action.is-delete:hover {
+  color: #b91c1c;
+  background: #fef2f2;
+  border-color: #fecaca;
+}
+
+body.page-dashboard .calendar-admin-empty td {
+  padding: 42px 18px;
+  color: #64748b;
+  text-align: center;
+}
+
+body.page-dashboard .calendar-admin-empty i {
+  display: block;
+  margin-bottom: 8px;
+  font-size: 20px;
+}
+
+body.page-dashboard .admin-calendar-enabled-field {
+  padding-top: 6px;
+}
+
+body.page-dashboard .admin-calendar-modal.show {
+  display: flex !important;
+  align-items: center;
+  justify-content: center;
+  padding: 16px;
+  overflow-y: auto;
+}
+
+body.page-dashboard .admin-calendar-modal .modal-dialog {
+  width: 100%;
+  max-width: 880px;
+  min-height: 0;
+  margin: auto;
+}
+
+body.page-dashboard .admin-calendar-modal .modal-content {
+  display: flex;
+  flex-direction: column;
+  max-height: calc(100vh - 32px);
+  max-height: calc(100dvh - 32px);
+  overflow: hidden;
+  border: 0;
+  border-radius: 8px;
+  box-shadow: 0 24px 60px rgba(15, 23, 42, 0.24);
+}
+
+body.page-dashboard .admin-calendar-modal .modal-body {
+  flex: 1 1 auto;
+  min-height: 0;
+  overflow-y: auto;
+}
+
+body.page-dashboard .admin-calendar-modal .modal-footer {
+  padding: 14px 22px;
+  border-top: 1px solid #e2e8f0;
+}
+
+@media (max-width: 820px) {
+  body.page-dashboard .calendar-admin-toolbar,
+  body.page-dashboard .calendar-admin-filters {
+    align-items: stretch;
+    flex-direction: column;
+  }
+
+  body.page-dashboard .calendar-admin-actions {
+    justify-content: flex-end;
+  }
+
+  body.page-dashboard .calendar-admin-search {
+    width: 100%;
+  }
+}
+
+@media (max-width: 700px) {
+  body.page-dashboard .company-calendar-header {
+    align-items: flex-start;
+  }
+
+  body.page-dashboard .company-calendar-summary {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+  body.page-dashboard .company-calendar-stat:nth-child(2) {
+    border-right: 0;
+  }
+
+  body.page-dashboard .company-calendar-stat:nth-child(-n + 2) {
+    border-bottom: 1px solid #e2e8f0;
+  }
+
+  body.page-dashboard .company-calendar-empty-day,
+  body.page-dashboard .company-calendar-day {
+    min-height: 58px;
+  }
+
+  body.page-dashboard .company-calendar-day {
+    align-items: center;
+    padding: 6px 2px;
+  }
+
+  body.page-dashboard .company-calendar-day-name,
+  body.page-dashboard .company-calendar-day-rule {
+    display: none;
+  }
+
+  body.page-dashboard .company-calendar-day::after {
+    width: 6px;
+    height: 6px;
+    margin-top: auto;
+    background: #16a34a;
+    border-radius: 50%;
+    content: '';
+  }
+
+  body.page-dashboard .company-calendar-day.is-holiday::after { background: #dc2626; }
+  body.page-dashboard .company-calendar-day.is-closure::after { background: #d97706; }
+  body.page-dashboard .company-calendar-day.is-weekend::after { background: #94a3b8; }
+
+  body.page-dashboard .company-calendar-detail {
+    align-items: flex-start;
+    flex-direction: column;
+  }
+
+  body.page-dashboard .company-calendar-detail-statuses {
+    justify-content: flex-start;
+  }
+}
+
+@media (max-width: 480px) {
+  body.page-dashboard .company-calendar-header,
+  body.page-dashboard .company-calendar-board,
+  body.page-dashboard .company-calendar-legend {
+    padding-right: 12px;
+    padding-left: 12px;
+  }
+
+  body.page-dashboard .company-calendar-detail {
+    margin-right: 12px;
+    margin-left: 12px;
+  }
+
+  body.page-dashboard .company-calendar-weekdays span {
+    font-size: 9px;
+  }
+}
+</style>

@@ -1,0 +1,207 @@
+<style>
+/* ===================================
+   ADMIN GAME CONFIGURATION
+   =================================== */
+body.page-dashboard .games-admin-toolbar,
+body.page-dashboard .games-admin-game-title,
+body.page-dashboard .games-admin-leaders-heading {
+  align-items: center;
+  display: flex;
+  justify-content: space-between;
+}
+
+body.page-dashboard .games-admin-toolbar {
+  border-bottom: 1px solid #d8e1eb;
+  padding-bottom: 16px;
+}
+
+body.page-dashboard .games-admin-toolbar h3 {
+  color: #172033;
+  font-size: 18px;
+  font-weight: 850;
+  margin: 3px 0 0;
+}
+
+body.page-dashboard .games-admin-toolbar h3 i,
+body.page-dashboard .games-admin-leaders-heading h4 i {
+  color: #0f766e;
+  margin-right: 7px;
+}
+
+body.page-dashboard .games-admin-eyebrow {
+  color: #64748b;
+  font-size: 9px;
+  font-weight: 850;
+  text-transform: uppercase;
+}
+
+body.page-dashboard .games-admin-setting {
+  align-items: flex-start;
+  border-bottom: 1px solid #d8e1eb;
+  display: grid;
+  gap: 16px;
+  grid-template-columns: 52px minmax(0, 1fr);
+  padding: 22px 0;
+}
+
+body.page-dashboard .games-admin-game-icon {
+  align-items: center;
+  background: #dcfce7;
+  border: 1px solid #86efac;
+  border-radius: 8px;
+  color: #166534;
+  display: flex;
+  font-size: 20px;
+  height: 48px;
+  justify-content: center;
+  width: 48px;
+}
+
+body.page-dashboard .games-admin-game-copy {
+  min-width: 0;
+}
+
+body.page-dashboard .games-admin-game-title {
+  align-items: flex-start;
+  gap: 18px;
+}
+
+body.page-dashboard .games-admin-game-title h4 {
+  color: #172033;
+  font-size: 15px;
+  font-weight: 850;
+  margin: 0;
+}
+
+body.page-dashboard .games-admin-game-title p {
+  color: #64748b;
+  font-size: 10px;
+  line-height: 1.5;
+  margin: 4px 0 0;
+  max-width: 620px;
+}
+
+body.page-dashboard .games-admin-toggle {
+  flex: 0 0 auto;
+  min-width: 96px;
+}
+
+body.page-dashboard .games-admin-toggle .form-check-label {
+  color: #334155;
+  font-size: 11px;
+  font-weight: 800;
+}
+
+body.page-dashboard .games-admin-meta {
+  color: #94a3b8;
+  font-size: 9px;
+  margin-top: 9px;
+}
+
+body.page-dashboard .games-admin-metrics {
+  border-bottom: 1px solid #d8e1eb;
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  padding: 18px 0;
+}
+
+body.page-dashboard .games-admin-metrics > div {
+  border-right: 1px solid #d8e1eb;
+  padding: 0 18px;
+}
+
+body.page-dashboard .games-admin-metrics > div:first-child {
+  padding-left: 0;
+}
+
+body.page-dashboard .games-admin-metrics > div:last-child {
+  border-right: 0;
+}
+
+body.page-dashboard .games-admin-metrics span,
+body.page-dashboard .games-admin-metrics strong {
+  display: block;
+}
+
+body.page-dashboard .games-admin-metrics span {
+  color: #64748b;
+  font-size: 9px;
+}
+
+body.page-dashboard .games-admin-metrics strong {
+  color: #172033;
+  font-size: 20px;
+  margin-top: 4px;
+}
+
+body.page-dashboard .games-admin-leaders {
+  padding-top: 18px;
+}
+
+body.page-dashboard .games-admin-leaders-heading {
+  margin-bottom: 10px;
+}
+
+body.page-dashboard .games-admin-leaders-heading h4 {
+  color: #172033;
+  font-size: 13px;
+  font-weight: 850;
+  margin: 0;
+}
+
+body.page-dashboard .games-admin-leaders-heading > span {
+  color: #64748b;
+  font-size: 9px;
+}
+
+body.page-dashboard .games-admin-leader-row {
+  align-items: center;
+  border-top: 1px solid #e2e8f0;
+  display: grid;
+  gap: 10px;
+  grid-template-columns: 32px minmax(0, 1fr) auto;
+  padding: 10px 2px;
+}
+
+body.page-dashboard .games-admin-leader-row > span {
+  align-items: center;
+  background: #172033;
+  border-radius: 50%;
+  color: #ffffff;
+  display: inline-flex;
+  font-size: 9px;
+  font-weight: 850;
+  height: 28px;
+  justify-content: center;
+  width: 28px;
+}
+
+body.page-dashboard .games-admin-leader-row strong,
+body.page-dashboard .games-admin-leader-row small {
+  display: block;
+}
+
+body.page-dashboard .games-admin-leader-row strong {
+  color: #172033;
+  font-size: 11px;
+}
+
+body.page-dashboard .games-admin-leader-row small {
+  color: #64748b;
+  font-size: 9px;
+  margin-top: 2px;
+}
+
+body.page-dashboard .games-admin-leader-score {
+  color: #0f766e !important;
+  font-size: 14px !important;
+  text-align: right;
+}
+
+body.page-dashboard .games-admin-empty {
+  color: #64748b;
+  font-size: 10px;
+  padding: 18px 0;
+  text-align: center;
+}
+</style>

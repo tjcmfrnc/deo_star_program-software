@@ -1,0 +1,456 @@
+<style>
+/* ===================================
+    DIRECTORY
+    =================================== */
+
+  body.page-dashboard .directory-header {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    gap: 16px;
+    margin: 12px 0 16px;
+    flex-wrap: wrap;
+  }
+
+  body.page-dashboard .directory-search {
+    flex: 1;
+    max-width: 340px;
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    padding: 8px 12px;
+    background: #f8fafc;
+    border-radius: 999px;
+    border: 2px solid #e2e8f0;
+    color: #94a3b8;
+  }
+
+  body.page-dashboard .directory-search-input {
+    border: none;
+    background: transparent;
+    outline: none;
+    font-size: 14px;
+    color: #0f172a;
+    width: 100%;
+  }
+
+  body.page-dashboard .directory-search-input::placeholder {
+    color: #94a3b8;
+  }
+
+  /* Reuse the same style idea as .table-container */
+  body.page-dashboard .directory-table-container {
+    overflow-x: auto;
+    border-radius: 12px;
+    border: 2px solid #f1f5f9;
+    background: #ffffff;
+  }
+
+  body.page-dashboard .directory-user {
+    display: inline-flex;
+    align-items: center;
+    gap: 10px;
+  }
+
+  body.page-dashboard .directory-avatar {
+    width: 32px;
+    height: 32px;
+    border-radius: 999px;
+    background: linear-gradient(135deg, #002395 0%, #002395 100%);
+    color: #ffffff;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    font-size: 13px;
+    font-weight: 600;
+  }
+
+  body.page-dashboard .role-badge {
+    padding: 4px 10px;
+    border-radius: 999px;
+    font-size: 12px;
+    font-weight: 700;
+    display: inline-block;
+  }
+
+  body.page-dashboard .role-badge.admin {
+    background: #eef2ff;
+    color: #3730a3;
+  }
+
+  body.page-dashboard .role-badge.user {
+    background: #ecfdf5;
+    color: #166534;
+  }
+
+  body.page-dashboard .icon-btn {
+    width: 32px;
+    height: 32px;
+    border-radius: 999px;
+    border: 1px solid #e2e8f0;
+    background: #ffffff;
+    color: #64748b;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    cursor: pointer;
+    transition: all 0.2s ease;
+  }
+
+  body.page-dashboard .icon-btn:hover {
+    background: #f1f5f9;
+    color: #4b5563;
+  }
+
+  body.page-dashboard .icon-btn.delete {
+    border-color: #fee2e2;
+    color: #b91c1c;
+  }
+
+  body.page-dashboard .icon-btn.delete:hover {
+    background: #fee2e2;
+  }
+
+  /* ===================================
+    ADMIN RESPONSIVE TWEAKS
+    =================================== */
+
+  @media (max-width: 992px) {
+    body.page-dashboard .approval-item {
+      grid-template-columns: 1fr;
+      align-items: flex-start;
+    }
+
+    body.page-dashboard .approval-actions {
+      flex-direction: row;
+      justify-content: flex-start;
+    }
+
+    body.page-dashboard .admin-section#admin-quiz.active {
+      display: block;
+    }
+
+    body.page-dashboard .quiz-stats-grid {
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+    }
+  }
+
+  @media (max-width: 768px) {
+    body.page-dashboard .quiz-stats-grid {
+      grid-template-columns: 1fr;
+    }
+
+    body.page-dashboard .catalog-grid {
+      grid-template-columns: 1fr;
+    }
+
+    body.page-dashboard .admin-tabs {
+      padding-inline: 4px;
+    }
+  }
+
+  body.page-dashboard .daily-card::before {
+    content: "";
+    position: absolute;
+    inset: 0;
+    background: linear-gradient(120deg, rgba(255,255,255,0.6), transparent 40%, transparent 60%, rgba(255,255,255,0.3));
+    opacity: 0;
+    pointer-events: none;
+    transform: translateX(-40%);
+  }
+
+  body.page-dashboard .daily-card.daily-card--ready::before {
+    animation: dailyShimmer 2.2s linear infinite;
+    opacity: 1;
+  }
+
+  body.page-dashboard .daily-icon-wrap {
+    position: relative;
+    width: 68px;
+    height: 68px;
+  }
+
+ 
+  body.page-dashboard .daily-orbit {
+    position: absolute;
+    inset: 0;
+    border-radius: 999px;
+    border: 2px dashed rgb(13 110 253);
+    box-shadow: 0 0 0 4px rgb(255 255 255);
+    animation: dailyOrbit 7s linear infinite;
+  }
+
+  body.page-dashboard .daily-star {
+    position: absolute;
+    inset: 8px;
+    border-radius: 999px;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    background: radial-gradient(circle at 30% 0%, #0dcaf0, #fbbf24);
+    box-shadow: 0 14px 24px rgb(13 110 253);
+    color: #002395;
+    font-size: 1.8rem;
+    animation: dailyFloat 2.6s ease-in-out infinite;
+  }
+
+  body.page-dashboard .daily-text {
+    display: flex;
+    flex-direction: column;
+    gap: 0.25rem;
+  }
+
+  body.page-dashboard .daily-title {
+    font-weight: 700;
+    font-size: 1.05rem;
+    letter-spacing: 0.02em;
+    text-transform: uppercase;
+    color: #111827;
+  }
+
+  body.page-dashboard .daily-subtitle {
+    font-size: 0.9rem;
+    color: #4b5563;
+  }
+
+  body.page-dashboard .daily-meta {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.5rem 1rem;
+    margin-top: 0.4rem;
+    font-size: 0.8rem;
+    color: #374151;
+  }
+
+  body.page-dashboard .daily-window {
+    padding: 0.2rem 0.55rem;
+    border-radius: 999px;
+    background: rgba(30, 64, 175, 0.08);
+    border: 1px solid rgba(59, 130, 246, 0.3);
+  }
+
+  body.page-dashboard .daily-streak {
+    padding: 0.2rem 0.55rem;
+    border-radius: 999px;
+    background: rgba(245, 158, 11, 0.08);
+    border: 1px solid rgba(245, 158, 11, 0.35);
+    font-weight: 600;
+  }
+
+  body.page-dashboard .daily-btn .daily-btn-pulse {
+    position: absolute;
+    inset: -40%;
+    border-radius: inherit;
+    background: radial-gradient(circle, rgba(255,255,255,0.35), transparent 55%);
+    opacity: 0;
+    pointer-events: none;
+  }
+
+  body.page-dashboard .daily-card--ready .daily-btn {
+    animation: dailyBtnPulse 1.9s ease-in-out infinite;
+  }
+
+  body.page-dashboard .daily-btn:hover {
+    transform: translateY(-1px) scale(1.02);
+    box-shadow: 0 16px 30px rgba(37, 99, 235, 0.55);
+  }
+
+  body.page-dashboard .daily-btn:active {
+    transform: translateY(0) scale(0.98);
+    box-shadow: 0 8px 18px rgba(37, 99, 235, 0.4);
+  }
+
+  body.page-dashboard .daily-btn:disabled,
+  body.page-dashboard .daily-card--done .daily-btn {
+    background: linear-gradient(135deg, #9ca3af, #6b7280);
+    box-shadow: 0 8px 18px rgba(55, 65, 81, 0.35);
+    cursor: default;
+    opacity: 0.85;
+  }
+
+  /* --- when done --- */
+  body.page-dashboard .daily-card.daily-card--done {
+    opacity: 0.9;
+    box-shadow: 0 8px 24px rgba(15, 23, 42, 0.12);
+  }
+
+  /* === ANIMATIONS === */
+
+  @keyframes dailyFloat {
+    0%, 100% { transform: translateY(0); }
+    50% { transform: translateY(-6px); }
+  }
+
+  @keyframes dailyOrbit {
+    0% { transform: rotate(0deg); opacity: 0.9; }
+    50% { opacity: 0.6; }
+    100% { transform: rotate(360deg); opacity: 0.9; }
+  }
+
+  @keyframes dailyBtnPulse {
+    0% {
+      transform: translateY(0);
+    }
+    50% {
+      transform: translateY(-1px) scale(1.03);
+    }
+    100% {
+      transform: translateY(0);
+    }
+  }
+
+  @keyframes dailyShimmer {
+    0% {
+      transform: translateX(-60%);
+    }
+    100% {
+      transform: translateX(60%);
+    }
+  }
+
+  /* Responsive tweak */
+  @media (max-width: 768px) {
+    body.page-dashboard .daily-card {
+      flex-direction: column;
+      align-items: flex-start;
+    }
+    body.page-dashboard .daily-card-right {
+      width: 100%;
+      align-items: flex-start;
+      max-width: 100%;
+    }
+  }
+
+  /* Right: mode toggle + activity filter + range buttons */
+  body.page-dashboard .leaderboard-header-right {
+    display: flex;
+    align-items: center;
+    gap: 0.6rem;
+    flex-wrap: wrap;
+    justify-content: flex-end;
+  }
+
+  /* Mode toggle pill */
+  body.page-dashboard .leaderboard-mode-toggle {
+    display: inline-flex;
+    align-items: center;
+    padding: 0.12rem;
+    border-radius: 999px;
+    background: #f1f5f9;
+    box-shadow: inset 0 0 0 1px rgba(148, 163, 184, 0.7);
+  }
+
+  body.page-dashboard .leaderboard-mode-toggle .mode-btn {
+    border: none;
+    background: transparent;
+    padding: 0.28rem 0.75rem;
+    border-radius: 999px;
+    font-size: 0.78rem;
+    font-weight: 600;
+    display: flex;
+    align-items: center;
+    gap: 0.35rem;
+    color: #64748b;
+    cursor: pointer;
+    transition: all 0.18s ease;
+  }
+
+  body.page-dashboard .leaderboard-mode-toggle .mode-btn i {
+    font-size: 0.9rem;
+  }
+
+  body.page-dashboard .leaderboard-mode-toggle .mode-btn:hover {
+    color: #002395;
+  }
+
+  body.page-dashboard .leaderboard-mode-toggle .mode-btn.active {
+    background: #ffffff;
+    color: #002395;
+    box-shadow: 0 2px 8px rgba(148, 163, 184, 0.4);
+  }
+
+  /* Activity dropdown (Event winner, etc.) */
+  body.page-dashboard .leaderboard-activity-wrapper {
+    display: inline-flex;
+  }
+
+  body.page-dashboard .leaderboard-activity-filter {
+    font-size: 0.8rem;
+    border-radius: 999px;
+    border: 1px solid rgba(148, 163, 184, 0.7);
+    padding: 0.3rem 0.9rem;
+    background: #ffffff;
+    color: #374151;
+  }
+
+  /* Range filters: week / month / all */
+  body.page-dashboard .leaderboard-filters {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.25rem;
+    padding: 0.12rem;
+    border-radius: 999px;
+    background: rgba(15, 23, 42, 0.03);
+  }
+
+  body.page-dashboard .leaderboard-filters .filter-btn {
+    border: none;
+    background: transparent;
+    padding: 0.25rem 0.7rem;
+    border-radius: 999px;
+    font-size: 0.78rem;
+    font-weight: 600;
+    color: #64748b;
+    cursor: pointer;
+    transition: all 0.18s ease;
+  }
+
+  body.page-dashboard .leaderboard-filters .filter-btn:hover {
+    color: #002395;
+  }
+
+  body.page-dashboard .leaderboard-filters .filter-btn.active {
+    background: #111827;
+    color: #f9fafb;
+  }
+
+  body.page-dashboard .mode-btn {
+    padding: 6px 14px;
+    border-radius: 999px;
+    border: none;
+    background: transparent;
+    font-size: 13px;
+    font-weight: 600;
+    color: #64748b;
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    cursor: pointer;
+    transition: all 0.2s ease;
+  }
+
+  body.page-dashboard .mode-btn i {
+    font-size: 13px;
+  }
+
+  body.page-dashboard .mode-btn:hover {
+    color: #002395;
+  }
+
+  body.page-dashboard .mode-btn.active {
+    background: #ffffff;
+    color: #002395;
+    box-shadow: 0 2px 8px rgba(148, 163, 184, 0.4);
+  }
+
+  @media (max-width: 768px) {
+    body.page-dashboard .leaderboard-header {
+      align-items: flex-start;
+      padding: 0.8rem 1rem;
+    }
+
+    body.page-dashboard .leaderboard-header-right {
+      justify-content: flex-start;
+    }
+  }
+</style>

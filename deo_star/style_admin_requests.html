@@ -1,0 +1,90 @@
+<style>
+/* === All Requests toolbar buttons === */
+  body.page-dashboard .section-controls {
+    flex-wrap: wrap; /* allow wrap on smaller screens */
+  }
+
+  /* Base style for toolbar buttons */
+  body.page-dashboard .toolbar-btn {
+    padding: 8px 14px;
+    border-radius: 999px;
+    border: 2px solid #e2e8f0;
+    background: #ffffff;
+    color: #475569;
+    font-size: 13px;
+    font-weight: 600;
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    cursor: pointer;
+    transition: all 0.18s ease;
+    line-height: 1;
+  }
+
+  body.page-dashboard .toolbar-btn i {
+    font-size: 13px;
+  }
+
+  /* Hover focus */
+  body.page-dashboard .toolbar-btn:hover {
+    border-color: #002395;
+    color: #002395;
+    box-shadow: 0 4px 10px rgba(148, 163, 184, 0.4);
+    transform: translateY(-1px);
+  }
+
+  body.page-dashboard .toolbar-btn:active {
+    transform: translateY(0);
+    box-shadow: 0 2px 6px rgba(148, 163, 184, 0.4);
+  }
+
+  /* Dark “Refresh” pill */
+  body.page-dashboard .toolbar-btn-ghost {
+    background: #0f172a;
+    color: #f9fafb;
+    border-color: #0f172a;
+  }
+
+  body.page-dashboard .toolbar-btn-ghost:hover {
+    background: #020617;
+    border-color: #020617;
+    color: #e5e7eb;
+  }
+
+  /* Chip group container for sync buttons */
+  body.page-dashboard .section-sync-group {
+    display: inline-flex;
+    align-items: center;
+    padding: 3px;
+    border-radius: 999px;
+    background: #f1f5f9;
+    border: 1px solid #e2e8f0;
+    gap: 6px;
+  }
+
+  /* Make sync buttons look like chips */
+  body.page-dashboard .section-sync-group .toolbar-chip {
+    border: 6px;
+    background: #002395;
+    color: white;
+    box-shadow: 0 6px 14px rgba(37, 99, 235, 0.45);
+    border-radius: 999px;
+  }
+
+  body.page-dashboard .section-sync-group .toolbar-chip:hover {
+    background: #ffffff;
+    color: #002395;
+    box-shadow: 0 2px 8px rgba(148, 163, 184, 0.4);
+  }
+
+  /* Primary accent for "Sync All Queues" */
+  body.page-dashboard .section-sync-group .toolbar-btn-primary {
+    background: linear-gradient(135deg, #002395 0%, #4f46e5 100%);
+    color: #ffffff;
+    box-shadow: 0 6px 14px rgba(37, 99, 235, 0.45);
+  }
+
+  body.page-dashboard .section-sync-group .toolbar-btn-primary:hover {
+    box-shadow: 0 8px 20px rgba(37, 99, 235, 0.55);
+  }
+</style>

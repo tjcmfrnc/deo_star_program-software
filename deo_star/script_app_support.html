@@ -1,0 +1,386 @@
+<script>
+function renderReleaseNotes(notes) {
+  notes = Array.isArray(notes) ? notes : currentReleaseNotes_();
+  const el = document.getElementById("releaseNotesBody");
+  if (!el) {
+    console.warn("[renderReleaseNotes] #releaseNotesBody not found");
+    return;
+  }
+
+  if (!Array.isArray(notes) || !notes.length) {
+    el.innerHTML = `<div class="text-muted small">No release notes available.</div>`;
+    return;
+  }
+
+  el.innerHTML = notes.map(n => `
+    <div class="mb-3">
+      <div class="d-flex align-items-baseline gap-2">
+        <div class="fw-semibold">${escapeHtml_(n.version || "")}</div>
+        <div class="text-muted small">${escapeHtml_(n.date || "")}</div>
+      </div>
+      <ul class="mb-0">
+        ${(n.items || []).map(x => `<li>${escapeHtml_(x)}</li>`).join("")}
+      </ul>
+    </div>
+  `).join("");
+}
+
+// Try to get the currently selected XS-DEO queue for "Sync Selected Queue"
+function getSelectedXSDEOQueueId() {
+  const sel =
+    document.getElementById('adminQueueSelect') ||
+    document.getElementById('adminQueueFilter') ||
+    null;
+
+  if (!sel) return null;
+
+  const raw = sel.value;
+  if (!raw) return null;
+
+  const num = Number(raw);
+  // If it's numeric, return number; otherwise return raw string (backend will treat as falsy/NaN)
+  return Number.isFinite(num) ? num : raw;
+}
+
+// Handle "Sync Selected Queue"
+async function handleSyncXSDEOSelected() {
+  let queueId = getSelectedXSDEOQueueId();
+
+  try { showOverlay(true); } catch (e) {}
+
+  try {
+    // Call backend; passing null/undefined is fine (backend falls back to CONFIG.QUEUES.ALL_OPEN.id)
+    const res = await gas('syncXSDEO', queueId);
+
+    if (!res) {
+      throw new Error('Sync failed (no response from server).');
+    }
+
+    const synced = Number(res.synced || 0);
+    const q      = (res.queueId !== undefined && res.queueId !== null)
+      ? res.queueId
+      : (queueId || 'default');
+    const sheet  = res.sheet || '';
+
+    let msg = `Queue ${q} synced (${synced} issues)`;
+    if (sheet) msg += ` → ${sheet}`;
+    safeToast(msg + '.', 'success');
+
+    // Refresh Admin → All Requests table (and any other views you want)
+    await refreshAdminRequests();
+
+    // refresh main profile so My Queues / claim statuses update
+    if (typeof initDashboardProfile === 'function') {
+      // await initDashboardProfile();
+      await initDashboardProfile({ force: true });
+
+    }
+
+  } catch (err) {
+    console.error('[handleSyncXSDEOSelected]', err);
+    safeToast(err.message || 'Failed to sync selected queue', 'danger');
+  } finally {
+    try { showOverlay(false); } catch (e) {}
+  }
+}
+
+// Handle "Sync All Queues"
+async function handleSyncXSDEOAll() {
+  try { showOverlay(true); } catch (e) {}
+
+  try {
+    const res = await gas('syncXSDEOAll');
+
+    if (!res || res.ok === false) {
+      const msg = res && res.error && res.error.message
+        ? res.error.message
+        : 'Sync all queues failed';
+      throw new Error(msg);
+    }
+
+    const results = Array.isArray(res.results) ? res.results : [];
+    const totalIssues = results.reduce(
+      (sum, r) => sum + Number(r.synced || 0),
+      0
+    );
+
+    safeToast(
+      `Synced all queues (${results.length} queues, ${totalIssues} issues).`,
+      'success'
+    );
+
+    // Refresh Admin → All Requests table
+    await refreshAdminRequests();
+
+    // refresh main profile (My Queues, etc.)
+    if (typeof initDashboardProfile === 'function') {
+      // await initDashboardProfile();
+      await initDashboardProfile({ force: true });
+
+    }
+
+  } catch (err) {
+    console.error('[handleSyncXSDEOAll]', err);
+    safeToast(err.message || 'Failed to sync all queues', 'danger');
+  } finally {
+    try { showOverlay(false); } catch (e) {}
+  }
+}
+
+function downloadRedeemReceipt(id) {
+  showOverlay(true);
+  gas('starsGetRedeemReceiptLink', { id })
+    .then(res => {
+      const url = (res && res.downloadUrl) ? res.downloadUrl : (res && res.url);
+      if (url) window.open(url, '_blank');
+      else alert('Receipt link not available.');
+    })
+    .catch(err => alert(err && err.message ? err.message : String(err)))
+    .finally(() => showOverlay(false));
+}
+
+(function() {
+  'use strict';
+
+  // Wait for DOM to be ready
+  document.addEventListener('DOMContentLoaded', function() {
+    const toggle = document.getElementById('versionToggle');
+    const dropdown = document.getElementById('versionDropdown');
+
+    if (!toggle || !dropdown) return;
+
+    // Toggle dropdown on click
+    toggle.addEventListener('click', function(e) {
+      e.stopPropagation();
+      dropdown.classList.toggle('show');
+    });
+
+    // Close dropdown when clicking outside
+    document.addEventListener('click', function(e) {
+      if (!dropdown.contains(e.target) && !toggle.contains(e.target)) {
+        dropdown.classList.remove('show');
+      }
+    });
+
+    // Close on Escape key
+    document.addEventListener('keydown', function(e) {
+      if (e.key === 'Escape' && dropdown.classList.contains('show')) {
+        dropdown.classList.remove('show');
+        toggle.focus();
+      }
+    });
+
+    // Optional: Auto-hide after inactivity
+    let hideTimer;
+    dropdown.addEventListener('mouseenter', function() {
+      clearTimeout(hideTimer);
+    });
+
+    dropdown.addEventListener('mouseleave', function() {
+      hideTimer = setTimeout(function() {
+        dropdown.classList.remove('show');
+      }, 3000);
+    });
+    applyReleaseMetadata_();
+    renderReleaseNotes();
+  });
+
+  // Version Badge Animation (subtle pulse on first load)
+  window.addEventListener('load', function() {
+    const toggle = document.getElementById('versionToggle');
+    if (!toggle) return;
+
+    // Subtle entrance animation
+    setTimeout(function() {
+      toggle.style.animation = 'versionBadgeEntrance 0.6s cubic-bezier(0.68, -0.55, 0.265, 1.55)';
+    }, 1000);
+  });
+})();
+
+// Add entrance animation keyframe dynamically
+const style = document.createElement('style');
+style.textContent = `
+  @keyframes versionBadgeEntrance {
+    0% {
+      opacity: 0;
+      transform: translateY(20px) scale(0.8);
+    }
+    100% {
+      opacity: 1;
+      transform: translateY(0) scale(1);
+    }
+  }
+`;
+document.head.appendChild(style);
+
+(function wireVersionInfoUX() {
+  const versionToggle   = document.getElementById('versionToggle');
+  const versionDropdown = document.getElementById('versionDropdown');
+
+  const lnkRelease = document.getElementById('openReleaseNotesBtn') || document.getElementById('lnkReleaseNotes');
+  const lnkSupport = document.getElementById('openSupportBtn') || document.getElementById('lnkSupport');
+
+  const rnModalEl  = document.getElementById('releaseNotesModal');
+  const supModalEl = document.getElementById('supportModal');
+
+  if (!versionToggle || !versionDropdown) return;
+
+  const closeDropdown = () => {
+    versionDropdown.classList.remove('show');
+    versionDropdown.classList.remove('is-open');
+  };
+
+  async function copyTextSafe(text) {
+    try {
+      if (navigator.clipboard && window.isSecureContext) {
+        await navigator.clipboard.writeText(text);
+        safeToast('Copied to clipboard.', 'success');
+        return true;
+      }
+    } catch (_) {}
+
+    // Fallback
+    try {
+      const ta = document.createElement('textarea');
+      ta.value = text;
+      ta.style.position = 'fixed';
+      ta.style.left = '-9999px';
+      document.body.appendChild(ta);
+      ta.focus();
+      ta.select();
+      document.execCommand('copy');
+      ta.remove();
+      safeToast('Copied to clipboard.', 'success');
+      return true;
+    } catch (e) {
+      safeToast('Copy failed. Please copy manually.', 'warning');
+      return false;
+    }
+  }
+
+  // ------- Release Notes click -------
+  if (lnkRelease && rnModalEl && !lnkRelease.__wired) {
+    lnkRelease.__wired = true;
+
+    lnkRelease.addEventListener('click', (e) => {
+      e.preventDefault();
+      e.stopPropagation();
+      closeDropdown();
+
+      const meta = currentReleaseMeta_();
+      const sub  = document.getElementById('rnSubtitle');
+      if (sub) sub.textContent = `v${meta.version} | ${meta.date} | ${meta.status}`;
+      renderReleaseNotes();
+
+      const m = bootstrap.Modal.getOrCreateInstance(rnModalEl);
+      m.show();
+    });
+
+    const btnCopy = document.getElementById('btnRnCopy');
+    if (btnCopy && !btnCopy.__wired) {
+      btnCopy.__wired = true;
+      btnCopy.addEventListener('click', async () => {
+        const txt = currentReleaseNotes_().map(note => {
+          const items = Array.isArray(note.items) ? note.items : [];
+          return `${note.version || 'Release'} (${note.date || ''})\n- ${items.join('\n- ')}`;
+        }).join('\n\n');
+
+        await copyTextSafe(txt);
+      });
+    }
+  }
+
+  // ------- Support click -------
+  const JIRA_PORTAL_URL = "https://xinyx.atlassian.net/servicedesk/customer/portal/21";
+  const SUPPORT_EMAIL   = "xs-deo-support@xinyxsemicon.com"; // change to your real mailbox
+
+  function buildDiagnosticsText() {
+    const releaseMeta = currentReleaseMeta_();
+    const ver = releaseMeta.version;
+    const env = releaseMeta.env;
+
+    const bundle = window.__starsProfileBundle || {};
+    const me = (bundle.profile && bundle.profile.me) ? bundle.profile.me : {};
+    const email = me.email || (bundle.identity && bundle.identity.email) || '';
+
+    const lastCalls = (window.__perf && Array.isArray(window.__perf.calls))
+      ? window.__perf.calls.slice(-15)
+      : [];
+
+    const perfLines = lastCalls.map(r =>
+      `- ${r.fn} • ${Math.round(r.ms)}ms • ${r.ok ? 'OK' : 'FAIL'} • ${new Date(r.at).toLocaleString()}`
+    );
+
+    return [
+      `XS-DEO Stars Diagnostics`,
+      `Version: v${ver}`,
+      `Environment: ${env}`,
+      `User: ${email || '(unknown)'}`,
+      `When: ${new Date().toLocaleString()}`,
+      ``,
+      `Recent calls (last ${perfLines.length}):`,
+      ...(perfLines.length ? perfLines : ['- (no perf logs captured)'])
+    ].join('\n');
+  }
+
+  if (lnkSupport && supModalEl && !lnkSupport.__wired) {
+    lnkSupport.__wired = true;
+
+    lnkSupport.addEventListener('click', (e) => {
+      e.preventDefault();
+      e.stopPropagation();
+      closeDropdown();
+
+      const meta = document.getElementById('supMeta');
+      const releaseMeta = currentReleaseMeta_();
+      if (meta) meta.textContent = `v${releaseMeta.version} | ${releaseMeta.env}`;
+
+      const m = bootstrap.Modal.getOrCreateInstance(supModalEl);
+      m.show();
+    });
+  }
+
+  const btnOpenJira = document.getElementById('btnOpenJiraSupport');
+  if (btnOpenJira && !btnOpenJira.__wired) {
+    btnOpenJira.__wired = true;
+    btnOpenJira.addEventListener('click', () => {
+      window.open(JIRA_PORTAL_URL, '_blank', 'noopener');
+    });
+  }
+
+  const btnEmail = document.getElementById('btnEmailSupport');
+  if (btnEmail && !btnEmail.__wired) {
+    btnEmail.__wired = true;
+    btnEmail.addEventListener('click', () => {
+      const diag = buildDiagnosticsText();
+      const subject = encodeURIComponent(`XS-DEO Stars Support - v${currentReleaseMeta_().version}`);
+      const body = encodeURIComponent(`Hi Support,\n\nPlease assist.\n\nDetails:\n\n${diag}\n`);
+      window.location.href = `mailto:${SUPPORT_EMAIL}?subject=${subject}&body=${body}`;
+    });
+  }
+
+  const btnCopyDiag = document.getElementById('btnCopyDiagnostics');
+  if (btnCopyDiag && !btnCopyDiag.__wired) {
+    btnCopyDiag.__wired = true;
+    btnCopyDiag.addEventListener('click', async () => {
+      await copyTextSafe(buildDiagnosticsText());
+    });
+  }
+
+  const btnSupportSend = document.getElementById('btnSupportSend');
+  if (btnSupportSend && !btnSupportSend.__wired) {
+    btnSupportSend.__wired = true;
+    btnSupportSend.addEventListener('click', () => {
+      const msg = String(document.getElementById('supportMessage')?.value || '').trim();
+      const diag = buildDiagnosticsText();
+
+      const subject = encodeURIComponent(`XS-DEO Stars Support - v${currentReleaseMeta_().version}`);
+      const body = encodeURIComponent(
+        `Hi Support,\n\n${msg ? `Message:\n${msg}\n\n` : ''}Diagnostics:\n${diag}\n`
+      );
+
+      window.location.href = `mailto:${SUPPORT_EMAIL}?subject=${subject}&body=${body}`;
+    });
+  }
+})();
+</script>

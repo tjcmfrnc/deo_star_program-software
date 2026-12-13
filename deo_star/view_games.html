@@ -1,0 +1,234 @@
+        <div class="tab-content" id="tab-games">
+          <div class="games-view-switcher" role="tablist" aria-label="Choose a game">
+            <button type="button" class="games-view-tab active" id="gamesRelayViewBtn" data-games-view="relay" role="tab" aria-controls="games-view-relay" aria-selected="true">
+              <i class="fa-solid fa-satellite-dish" aria-hidden="true"></i>
+              <span><strong>Galaxy Signal Relay</strong><small>Team challenge</small></span>
+            </button>
+            <button type="button" class="games-view-tab" id="gamesSnakeViewBtn" data-games-view="snake" role="tab" aria-controls="games-view-snake" aria-selected="false">
+              <i class="fa-solid fa-wand-sparkles" aria-hidden="true"></i>
+              <span><strong>Starlight Snake</strong><small>Individual arcade</small></span>
+              <em id="snakeSwitcherStatus">Loading</em>
+            </button>
+          </div>
+
+          <div class="games-view active" id="games-view-relay" role="tabpanel" aria-labelledby="gamesRelayViewBtn">
+          <header class="games-header-band">
+            <div class="games-header-main">
+              <div class="games-title-icon" aria-hidden="true">
+                <i class="fa-solid fa-satellite-dish"></i>
+              </div>
+              <div>
+                <div class="games-title-row">
+                  <h2>Galaxy Signal Relay</h2>
+                  <span class="games-week-status" id="gamesWeekStatus">Loading</span>
+                </div>
+                <p id="gamesWeekRange">Preparing this week's transmission...</p>
+              </div>
+            </div>
+            <div class="games-header-team">
+              <span class="games-header-label">Your Group</span>
+              <div id="gamesGroupBadge"></div>
+              <button
+                type="button"
+                class="games-guide-command"
+                data-bs-toggle="modal"
+                data-bs-target="#gamesGuideModal"
+              >
+                <i class="fa-regular fa-circle-question" aria-hidden="true"></i>
+                <span>Game Guide</span>
+              </button>
+            </div>
+          </header>
+
+          <div class="games-unassigned" id="gamesUnassigned" hidden>
+            <i class="fa-solid fa-people-group"></i>
+            <div>
+              <strong>Group assignment required</strong>
+              <span>An administrator must place your account in a group before you can join a relay.</span>
+            </div>
+          </div>
+
+          <section class="games-mission-band" aria-labelledby="gamesMissionHeading">
+            <div class="games-section-heading">
+              <div>
+                <span class="games-kicker" id="gamesMissionKicker">Today's Mission</span>
+                <h3 id="gamesMissionHeading">Daily Transmission</h3>
+              </div>
+              <div class="games-mission-controls">
+                <span class="games-state-pill" id="gamesMissionState">Loading</span>
+                <div class="games-timer" id="gamesTimer" hidden>
+                  <i class="fa-regular fa-clock"></i>
+                  <span id="gamesTimerValue">10:00</span>
+                </div>
+              </div>
+            </div>
+            <div class="games-mission-content" id="gamesMissionContent">
+              <div class="games-loading"><i class="fa-solid fa-spinner fa-spin"></i> Loading mission</div>
+            </div>
+          </section>
+
+          <section class="games-team-band" aria-labelledby="gamesTeamHeading">
+            <div class="games-section-heading">
+              <div>
+                <span class="games-kicker">Team Board</span>
+                <h3 id="gamesTeamHeading">Shared Transmission</h3>
+              </div>
+              <span class="games-team-code" id="gamesTeamCode">----</span>
+            </div>
+
+            <div class="games-team-layout">
+              <div class="games-signal-panel">
+                <div class="games-signal-grid" id="gamesSignalGrid"></div>
+                <div class="games-team-stats" id="gamesTeamStats"></div>
+              </div>
+              <div class="games-roster-panel">
+                <div class="games-roster-heading">
+                  <span>Today's Crew</span>
+                  <strong id="gamesRosterCount">0 / 0</strong>
+                </div>
+                <div class="games-roster-list" id="gamesRosterList"></div>
+              </div>
+            </div>
+          </section>
+
+          <section class="games-journey-band" aria-labelledby="gamesJourneyHeading">
+            <div class="games-section-heading">
+              <div>
+                <span class="games-kicker">Weekly Journey</span>
+                <h3 id="gamesJourneyHeading">Monday to Friday</h3>
+              </div>
+              <div class="games-week-points">
+                <span>Mission Points</span>
+                <strong id="gamesMissionPoints">0 / 0</strong>
+              </div>
+            </div>
+            <div class="games-journey" id="gamesJourney"></div>
+          </section>
+
+          <section class="games-winners-band" aria-labelledby="gamesWinnersHeading">
+            <div class="games-section-heading">
+              <div>
+                <span class="games-kicker">Hall of Signals</span>
+                <h3 id="gamesWinnersHeading">Winners Wall</h3>
+              </div>
+              <span class="games-reward-chip"><i class="fa-solid fa-star"></i> +6 each</span>
+            </div>
+            <div class="games-winners-wall" id="gamesWinnersWall"></div>
+          </section>
+          </div>
+
+          <div class="games-view" id="games-view-snake" role="tabpanel" aria-labelledby="gamesSnakeViewBtn">
+            <header class="snake-header-band">
+              <div class="snake-header-main">
+                <div class="snake-title-icon" aria-hidden="true"><i class="fa-solid fa-wand-sparkles"></i></div>
+                <div>
+                  <span class="games-kicker">Individual Arcade</span>
+                  <h2>Starlight Snake</h2>
+                  <p>Set your all-time best and climb the Hall of Fame.</p>
+                </div>
+              </div>
+              <span class="snake-availability is-loading" id="snakeAvailability">Loading</span>
+            </header>
+
+            <div class="snake-disabled-notice" id="snakeDisabledNotice" hidden>
+              <i class="fa-solid fa-power-off" aria-hidden="true"></i>
+              <div><strong>Snake is currently offline</strong><span>An administrator controls when ranked runs are available.</span></div>
+            </div>
+
+            <section class="snake-play-band" aria-labelledby="snakePlayHeading">
+              <div class="games-section-heading">
+                <div>
+                  <span class="games-kicker">Ranked Run</span>
+                  <h3 id="snakePlayHeading">Flight Grid</h3>
+                </div>
+                <div class="snake-live-hud" aria-live="polite">
+                  <span><small>Score</small><strong id="snakeScore">0</strong></span>
+                  <span><small>Length</small><strong id="snakeLength">4</strong></span>
+                  <span><small>Time</small><strong id="snakeTime">05:00</strong></span>
+                </div>
+              </div>
+
+              <div class="snake-play-layout">
+                <div class="snake-flight-stage">
+                  <aside class="snake-record-panel" aria-labelledby="snakeRecordAchievementsHeading">
+                    <div class="snake-record-panel-heading">
+                      <span class="snake-record-panel-icon" aria-hidden="true"><i class="fa-solid fa-trophy"></i></span>
+                      <div>
+                        <span class="games-kicker">Community Achievement</span>
+                        <h4 id="snakeRecordAchievementsHeading">Record Moments</h4>
+                      </div>
+                      <span class="snake-record-count" id="snakeRecordAchievementCount">0 total</span>
+                    </div>
+                    <p class="snake-record-intro">Celebrate the latest verified runs that raised the all-time high score.</p>
+                    <div class="snake-record-feed" id="snakeRecordAchievements" role="list" aria-label="Snake all-time record achievements" aria-busy="true">
+                      <div class="snake-record-empty is-loading" role="listitem">
+                        <i class="fa-solid fa-spinner fa-spin" aria-hidden="true"></i>
+                        <span>Loading record moments...</span>
+                      </div>
+                    </div>
+                    <span class="visually-hidden" id="snakeRecordAchievementStatus" role="status" aria-live="polite" aria-atomic="true"></span>
+                  </aside>
+
+                  <div class="snake-board-column">
+                    <div class="snake-board-shell" id="snakeBoardShell">
+                      <div class="snake-game-mount" id="snakeGameMount" aria-label="Starlight Snake game board">
+                        <div class="snake-board-placeholder" id="snakeBoardPlaceholder">
+                          <i class="fa-solid fa-star" aria-hidden="true"></i>
+                          <strong>Ready for launch</strong>
+                        </div>
+                      </div>
+                      <div class="snake-board-result" id="snakeBoardResult" hidden></div>
+                    </div>
+
+                    <div class="snake-direction-pad" aria-label="Snake direction controls">
+                      <button type="button" data-snake-direction="U" title="Move up" aria-label="Move up"><i class="fa-solid fa-chevron-up"></i></button>
+                      <button type="button" data-snake-direction="L" title="Move left" aria-label="Move left"><i class="fa-solid fa-chevron-left"></i></button>
+                      <button type="button" data-snake-direction="D" title="Move down" aria-label="Move down"><i class="fa-solid fa-chevron-down"></i></button>
+                      <button type="button" data-snake-direction="R" title="Move right" aria-label="Move right"><i class="fa-solid fa-chevron-right"></i></button>
+                    </div>
+                  </div>
+                </div>
+
+                <aside class="snake-run-panel" aria-label="Snake run status">
+                  <div class="snake-run-status">
+                    <span id="snakeRunKicker">Personal Record</span>
+                    <strong id="snakeRunStatus">Ready</strong>
+                    <p id="snakeRunMessage">Your best verified score is shown below.</p>
+                  </div>
+                  <div class="snake-personal-grid">
+                    <div><span>Best score</span><strong id="snakePersonalBest">0</strong></div>
+                    <div><span>Hall rank</span><strong id="snakePersonalRank">Unranked</strong></div>
+                    <div><span>Runs played</span><strong id="snakeRunsPlayed">0</strong></div>
+                  </div>
+                  <div class="snake-run-actions">
+                    <button type="button" class="games-primary-command" id="snakeStartBtn" disabled>
+                      <i class="fa-solid fa-play" aria-hidden="true"></i>
+                      Start Ranked Run
+                    </button>
+                    <button type="button" class="snake-end-command" id="snakeEndBtn" hidden>
+                      <i class="fa-solid fa-stop" aria-hidden="true"></i>
+                      End Run
+                    </button>
+                  </div>
+                  <div class="snake-engine-note" id="snakeEngineNote" aria-live="polite"></div>
+                </aside>
+              </div>
+            </section>
+
+            <section class="snake-hall-band" aria-labelledby="snakeHallHeading">
+              <div class="games-section-heading">
+                <div>
+                  <span class="games-kicker">Top 10 Players</span>
+                  <h3 id="snakeHallHeading">Game Hall of Fame</h3>
+                </div>
+                <span class="snake-hall-leader" id="snakeHallLeader" role="status" aria-live="polite" aria-atomic="true">
+                  <i class="fa-solid fa-crown" aria-hidden="true"></i>
+                  <span class="snake-hall-leader-text" id="snakeHallLeaderText">No champion yet</span>
+                </span>
+              </div>
+              <div class="snake-hall-list" id="snakeHallOfFame" role="list" aria-label="Starlight Snake Hall of Fame rankings"></div>
+            </section>
+          </div>
+        </div>
+
+        <!-- Admin Tab -->

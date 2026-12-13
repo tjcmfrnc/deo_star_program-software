@@ -1,0 +1,669 @@
+<script>
+window.__starsGameState = window.__starsGameState || {
+  data: null,
+  answers: {},
+  wired: false,
+  loading: false,
+  loadPromise: null,
+  timerId: null,
+  pollId: null,
+  serverOffsetMs: 0,
+  requestSeq: 0,
+  appliedSeq: 0,
+  expiryRefreshQueued: false,
+  rewardRefreshQueued: false
+};
+
+function gameDateLabel_(dateKey, opts = {}) {
+  const value = String(dateKey || '').trim();
+  const match = value.match(/^(\d{4})-(\d{2})-(\d{2})$/);
+  const date = match
+    ? new Date(Number(match[1]), Number(match[2]) - 1, Number(match[3]))
+    : new Date(value);
+  if (!value || !Number.isFinite(+date)) return value;
+  return date.toLocaleDateString('en-US', {
+    month: opts.short ? 'short' : 'long',
+    day: 'numeric',
+    year: opts.year === false ? undefined : 'numeric'
+  });
+}
+
+function gameStateClass_(value) {
+  return String(value || '').trim().toLowerCase().replace(/[^a-z0-9]+/g, '-');
+}
+
+function gameStatusIcon_(status) {
+  const key = String(status || '').toLowerCase();
+  if (key === 'submitted' || key === 'correct') return 'fa-circle-check';
+  if (key === 'playing' || key === 'in progress' || key === 'active') return 'fa-satellite-dish';
+  if (key === 'expired' || key === 'incorrect' || key === 'missed') return 'fa-circle-xmark';
+  if (key === 'truce') return 'fa-shield-halved';
+  return 'fa-clock';
+}
+
+function gameCategoryIcon_(categoryValue) {
+  const code = String(categoryValue && categoryValue.code || categoryValue || '').toUpperCase();
+  return {
+    NUMBER: 'fa-arrow-trend-up',
+    WORD: 'fa-font',
+    LOGIC: 'fa-list-ol',
+    CIPHER: 'fa-key',
+    MIXED: 'fa-layer-group'
+  }[code] || 'fa-wave-square';
+}
+
+function gamePuzzleDisplayHtml_(fragment) {
+  const display = fragment && fragment.display && typeof fragment.display === 'object'
+    ? fragment.display
+    : {};
+  const kind = String(display.kind || 'sequence').toLowerCase();
+
+  if (kind === 'analogy') {
+    return `
+      <div class="game-puzzle game-analogy" aria-label="${escapeAttr(display.text || '')}">
+        <span>${escapeHtml_(display.text || '')}</span>
+      </div>
+    `;
+  }
+
+  if (kind === 'clues') {
+    const clues = (Array.isArray(display.lines) ? display.lines : []).map((line, clueIndex) => `
+      <li><span>${clueIndex + 1}</span>${escapeHtml_(String(line))}</li>
+    `).join('');
+    return `
+      <div class="game-puzzle game-clue-puzzle">
+        ${display.badge ? `<span class="game-puzzle-badge">${escapeHtml_(display.badge)}</span>` : ''}
+        <ol class="game-clue-list">${clues}</ol>
+      </div>
+    `;
+  }
+
+  if (kind === 'cipher') {
+    const items = Array.isArray(display.items) ? display.items : [];
+    const tokens = items.map((value, itemIndex) => {
+      const valueText = String(value);
+      const className = itemIndex === 1 ? 'is-shift' : (valueText === '?' ? 'is-missing' : '');
+      return `<span class="${className}">${escapeHtml_(valueText)}</span>`;
+    }).join('<i class="fa-solid fa-chevron-right"></i>');
+    return `
+      <div class="game-puzzle game-cipher" aria-label="${escapeAttr(items.join(' '))}">
+        ${tokens}
+      </div>
+    `;
+  }
+
+  const items = Array.isArray(display.items) && display.items.length
+    ? display.items
+    : (fragment.sequence || []);
+  const sequence = items.map(value => (
+    `<span>${escapeHtml_(String(value))}</span>`
+  )).join('<i class="fa-solid fa-chevron-right"></i>');
+  return `
+    <div class="game-puzzle game-sequence" aria-label="${escapeAttr(items.join(', '))}">
+      ${sequence}<i class="fa-solid fa-chevron-right"></i><span class="is-missing">?</span>
+    </div>
+  `;
+}
+
+function clearGamesTimer_() {
+  const state = window.__starsGameState;
+  if (state.timerId) clearInterval(state.timerId);
+  state.timerId = null;
+}
+
+function gameDraftKey_(sessionId) {
+  return `xsStarsGameDraft:${String(sessionId || '')}`;
+}
+
+function loadGameDraft_(sessionId) {
+  if (!sessionId) return {};
+  try {
+    const parsed = JSON.parse(sessionStorage.getItem(gameDraftKey_(sessionId)) || '{}');
+    return parsed && typeof parsed === 'object' && !Array.isArray(parsed) ? parsed : {};
+  } catch (_) {
+    return {};
+  }
+}
+
+function saveGameDraft_(sessionId, answers) {
+  if (!sessionId) return;
+  try { sessionStorage.setItem(gameDraftKey_(sessionId), JSON.stringify(answers || {})); } catch (_) {}
+}
+
+function clearGameDraft_(sessionId) {
+  if (!sessionId) return;
+  try { sessionStorage.removeItem(gameDraftKey_(sessionId)); } catch (_) {}
+}
+
+function gameTimerText_(seconds) {
+  const safe = Math.max(0, Math.floor(Number(seconds || 0)));
+  return `${String(Math.floor(safe / 60)).padStart(2, '0')}:${String(safe % 60).padStart(2, '0')}`;
+}
+
+function syncGamesTimer_() {
+  clearGamesTimer_();
+  const state = window.__starsGameState;
+  const data = state.data || {};
+  const today = data.today || {};
+  const timer = document.getElementById('gamesTimer');
+  const value = document.getElementById('gamesTimerValue');
+  const expiresAt = today.session && Date.parse(today.session.expiresAt || '');
+  const active = String(today.state || '').toLowerCase() === 'active' && Number.isFinite(expiresAt);
+
+  if (timer) timer.hidden = !active;
+  if (!active) return;
+
+  const tick = () => {
+    const serverNow = Date.now() + Number(state.serverOffsetMs || 0);
+    const remaining = Math.max(0, Math.floor((expiresAt - serverNow) / 1000));
+    if (value) value.textContent = gameTimerText_(remaining);
+    if (remaining > 0 || state.expiryRefreshQueued) return;
+
+    state.expiryRefreshQueued = true;
+    clearGamesTimer_();
+    if (state.data && state.data.today) state.data.today.state = 'Expired';
+    renderGames_(state.data);
+    setTimeout(() => {
+      loadStarsGame_({ silent: true }).finally(() => {
+        state.expiryRefreshQueued = false;
+      });
+    }, 500);
+  };
+
+  tick();
+  if (!state.expiryRefreshQueued) state.timerId = setInterval(tick, 250);
+}
+
+function gameFragmentCardsHtml_(fragments, answers, readonly) {
+  const selectedAnswers = answers && typeof answers === 'object' ? answers : {};
+  return (Array.isArray(fragments) ? fragments : []).map(fragment => {
+    const index = Number(fragment.index || 0);
+    const selected = String(selectedAnswers[index] || selectedAnswers[String(index)] || '').toUpperCase();
+    const category = fragment.category || {};
+    const categoryCode = String(category.code || 'NUMBER').toUpperCase();
+    const options = (fragment.options || []).map(option => {
+      const key = String(option.key || '').toUpperCase();
+      const active = selected === key;
+      return `
+        <button type="button"
+                class="game-option${active ? ' is-selected' : ''}"
+                data-game-option="${escapeAttr(key)}"
+                data-fragment-index="${index}"
+                aria-pressed="${active ? 'true' : 'false'}"
+                ${readonly ? 'disabled' : ''}>
+          <span class="game-option-key">${escapeHtml_(key)}</span>
+          <strong>${escapeHtml_(String(option.value))}</strong>
+        </button>
+      `;
+    }).join('');
+
+    return `
+      <article class="game-fragment is-${gameStateClass_(categoryCode)}">
+        <div class="game-fragment-heading">
+          <span>${escapeHtml_(fragment.label || `Signal ${index + 1}`)}</span>
+          <span class="game-fragment-category">
+            <i class="fa-solid ${gameCategoryIcon_(category)}"></i>
+            ${escapeHtml_(category.label || 'Number Patterns')}
+          </span>
+        </div>
+        ${gamePuzzleDisplayHtml_(fragment)}
+        <p>${escapeHtml_(fragment.prompt || 'Choose the missing value.')}</p>
+        <div class="game-options">${options}</div>
+      </article>
+    `;
+  }).join('');
+}
+
+function renderGameMission_(data) {
+  const today = data && data.today || {};
+  const viewer = data && data.viewer || {};
+  const mission = today.mission || {};
+  const state = String(today.state || 'Loading');
+  const stateKey = state.toLowerCase();
+  const category = mission.category || {};
+  const content = document.getElementById('gamesMissionContent');
+  const statePill = document.getElementById('gamesMissionState');
+  const heading = document.getElementById('gamesMissionHeading');
+  const kicker = document.getElementById('gamesMissionKicker');
+  if (!content) return;
+
+  if (statePill) {
+    statePill.textContent = state;
+    statePill.className = `games-state-pill is-${gameStateClass_(state)}`;
+  }
+  if (heading) heading.textContent = category.label || mission.title || (today.finale ? 'Final Transmission' : 'Daily Transmission');
+  if (kicker) kicker.textContent = today.finale ? 'Weekly Finale' : "Today's Category";
+
+  if (!viewer.group || stateKey === 'unassigned') {
+    content.innerHTML = '<div class="games-mission-empty"><i class="fa-solid fa-lock"></i><strong>Mission locked</strong></div>';
+    syncGamesTimer_();
+    return;
+  }
+
+  if (stateKey === 'ready') {
+    content.innerHTML = `
+      <div class="games-ready-layout">
+        <div class="games-ready-visual" aria-hidden="true">
+          <i class="fa-solid fa-satellite"></i>
+          <span><i class="fa-solid fa-star"></i></span>
+        </div>
+        <div class="games-ready-copy">
+          <h4>Signal window ready</h4>
+          <p>Your assigned fragments appear when the countdown begins. Submit each answer to add it to your group's shared code.</p>
+          <div class="games-ready-facts">
+            <span><i class="fa-regular fa-clock"></i> 10 minutes</span>
+            <span><i class="fa-solid fa-fingerprint"></i> One session today</span>
+            ${category.label ? `<span><i class="fa-solid ${gameCategoryIcon_(category)}"></i> ${escapeHtml_(category.label)}</span>` : ''}
+            ${today.finale ? '<span><i class="fa-solid fa-flag-checkered"></i> Final transmission</span>' : ''}
+          </div>
+          <button type="button" class="games-primary-command" data-game-start>
+            <i class="fa-solid fa-play"></i>
+            Start Mission
+          </button>
+        </div>
+      </div>
+    `;
+  } else if (stateKey === 'active') {
+    const fragments = mission.assignedFragments || [];
+    const answers = window.__starsGameState.answers;
+    const complete = fragments.length > 0 && fragments.every(fragment => (
+      !!String(answers[fragment.index] || answers[String(fragment.index)] || '').trim()
+    ));
+    content.innerHTML = `
+      <div class="games-active-note">
+        <i class="fa-solid fa-headset"></i>
+        <span>Decode ${fragments.length === 1 ? 'your signal' : 'your signals'} and transmit before the timer ends.</span>
+      </div>
+      <div class="game-fragment-grid">${gameFragmentCardsHtml_(fragments, answers, false)}</div>
+      <div class="games-submit-row">
+        <span>${fragments.filter(fragment => answers[fragment.index] || answers[String(fragment.index)]).length} of ${fragments.length} answered</span>
+        <button type="button" class="games-primary-command" data-game-submit ${complete ? '' : 'disabled'}>
+          <i class="fa-solid fa-tower-broadcast"></i>
+          Transmit Answers
+        </button>
+      </div>
+    `;
+  } else if (stateKey === 'submitted') {
+    const fragments = mission.assignedFragments || [];
+    const answers = today.session && today.session.answers || {};
+    content.innerHTML = `
+      <div class="games-transmission-receipt">
+        <i class="fa-solid fa-circle-check"></i>
+        <div>
+          <strong>Transmission received</strong>
+          <span>Your signal fragments are now available to your group.</span>
+        </div>
+      </div>
+      <div class="game-fragment-grid is-readonly">${gameFragmentCardsHtml_(fragments, answers, true)}</div>
+    `;
+  } else if (stateKey === 'expired') {
+    content.innerHTML = `
+      <div class="games-mission-empty is-expired">
+        <i class="fa-solid fa-hourglass-end"></i>
+        <strong>Signal window ended</strong>
+        <span>Today's session cannot be restarted.</span>
+      </div>
+    `;
+  } else if (stateKey === 'truce') {
+    content.innerHTML = `
+      <div class="games-mission-empty is-truce">
+        <i class="fa-solid fa-shield-halved"></i>
+        <strong>Mission truce</strong>
+        <span>${escapeHtml_(today.calendarName || 'Company calendar pause')}</span>
+      </div>
+    `;
+  } else {
+    content.innerHTML = `
+      <div class="games-mission-empty">
+        <i class="fa-solid fa-moon"></i>
+        <strong>This transmission is closed</strong>
+        <span>The next relay opens on an operational weekday.</span>
+      </div>
+    `;
+  }
+  syncGamesTimer_();
+}
+
+function renderGameTeam_(data) {
+  const team = data && data.team;
+  const signalGrid = document.getElementById('gamesSignalGrid');
+  const stats = document.getElementById('gamesTeamStats');
+  const code = document.getElementById('gamesTeamCode');
+  const roster = document.getElementById('gamesRosterList');
+  const rosterCount = document.getElementById('gamesRosterCount');
+  if (!signalGrid || !stats || !roster) return;
+
+  if (!team) {
+    signalGrid.innerHTML = '';
+    stats.innerHTML = '';
+    roster.innerHTML = '<div class="games-roster-empty">No group crew assigned.</div>';
+    if (code) code.textContent = '----';
+    if (rosterCount) rosterCount.textContent = '0 / 0';
+    return;
+  }
+
+  const fragments = Array.from({ length: 4 }, (_, index) => (
+    (team.fragments || []).find(fragment => Number(fragment.index) === index) ||
+    { index, transmitted: 0, consensus: '' }
+  ));
+  signalGrid.innerHTML = fragments.map(fragment => `
+    <div class="games-signal-slot${fragment.consensus ? ' is-live' : ''}">
+      <span>Signal ${Number(fragment.index) + 1}</span>
+      <strong>${escapeHtml_(fragment.consensus || '?')}</strong>
+      <small>${Number(fragment.transmitted || 0)} transmission${Number(fragment.transmitted || 0) === 1 ? '' : 's'}</small>
+    </div>
+  `).join('');
+
+  if (code) code.textContent = team.teamCodeToday || '----';
+  stats.innerHTML = `
+    <div><span>Participation</span><strong>${Number(team.participationRateToday || 0).toFixed(0)}%</strong></div>
+    <div><span>Signals online</span><strong>${fragments.filter(fragment => fragment.consensus).length} / 4</strong></div>
+    <div><span>Reward progress</span><strong>${Number(data.viewer && data.viewer.participatedDays || 0)} / ${Number(data.week && data.week.requiredParticipationDays || 0)} days</strong></div>
+  `;
+
+  const participants = Array.isArray(team.participantsToday) ? team.participantsToday : [];
+  const submittedCount = participants.filter(member => member.status === 'Submitted').length;
+  if (rosterCount) rosterCount.textContent = `${submittedCount} / ${participants.length}`;
+  roster.innerHTML = participants.map(member => `
+    <div class="games-roster-member is-${gameStateClass_(member.status)}">
+      <span class="games-roster-avatar">${escapeHtml_(initials(member.name, member.email))}</span>
+      <div><strong>${escapeHtml_(member.name || member.email)}</strong><small>${escapeHtml_(member.status)}</small></div>
+      <i class="fa-solid ${gameStatusIcon_(member.status)}"></i>
+    </div>
+  `).join('') || '<div class="games-roster-empty">No members found.</div>';
+}
+
+function renderGameJourney_(data) {
+  const journeyEl = document.getElementById('gamesJourney');
+  const pointsEl = document.getElementById('gamesMissionPoints');
+  if (!journeyEl) return;
+  const days = Array.isArray(data && data.journey) ? data.journey : [];
+  const team = data && data.team || {};
+  if (pointsEl) pointsEl.textContent = `${Number(team.missionPoints || 0)} / ${Number(team.maxMissionPoints || 0)}`;
+
+  journeyEl.innerHTML = days.map(day => {
+    const status = String(day.status || 'Upcoming');
+    const category = day.playable ? (day.category || {}) : { code: 'PAUSED', label: 'No mission' };
+    const categoryIcon = day.playable ? gameCategoryIcon_(category) : 'fa-shield-halved';
+    const points = day.missionPoints == null ? '' : `<strong>+${Number(day.missionPoints || 0)} MP</strong>`;
+    const code = day.correctCode
+      ? `<span class="games-journey-code">${escapeHtml_(day.teamCode || '----')} / ${escapeHtml_(day.correctCode)}</span>`
+      : `<span class="games-journey-code">${escapeHtml_(day.teamCode || '----')}</span>`;
+    return `
+      <div class="games-journey-day is-${gameStateClass_(status)}${day.finale ? ' is-finale' : ''}">
+        <div class="games-journey-marker"><i class="fa-solid ${day.finale ? 'fa-flag-checkered' : gameStatusIcon_(status)}"></i></div>
+        <span class="games-journey-label">${escapeHtml_(day.label || '')}</span>
+        <small class="games-journey-date">${escapeHtml_(gameDateLabel_(day.date, { short: true, year: false }))}</small>
+        <span class="games-journey-category"><i class="fa-solid ${categoryIcon}"></i>${escapeHtml_(category.label || 'Number Patterns')}</span>
+        ${code}
+        <em>${escapeHtml_(status)}</em>
+        ${points}
+      </div>
+    `;
+  }).join('');
+}
+
+function renderGameWinners_(data) {
+  const wall = document.getElementById('gamesWinnersWall');
+  if (!wall) return;
+  const winners = Array.isArray(data && data.winners) ? data.winners : [];
+  if (!winners.length) {
+    wall.innerHTML = `
+      <div class="games-winners-empty">
+        <i class="fa-solid fa-trophy"></i>
+        <strong>The first winning transmission will appear here.</strong>
+      </div>
+    `;
+    return;
+  }
+
+  wall.innerHTML = winners.map((winner, index) => {
+    const names = Array.isArray(winner.participantNames) ? winner.participantNames : [];
+    const visibleNames = names.slice(0, 8);
+    const extra = Math.max(0, names.length - visibleNames.length);
+    return `
+      <article class="games-winner-post${index === 0 ? ' is-current' : ''}">
+        <div class="games-winner-rank"><i class="fa-solid fa-trophy"></i></div>
+        <div class="games-winner-main">
+          <div class="games-winner-meta">
+            <span>${index === 0 ? 'Current Champion' : 'Weekly Champion'}</span>
+            <time datetime="${escapeAttr(winner.postedAt || '')}">${escapeHtml_(gameDateLabel_(winner.weekKey, { short: true }))}</time>
+          </div>
+          <div class="games-winner-title-row">
+            <h4>${escapeHtml_(winner.group && winner.group.name || 'Winning Group')}</h4>
+            ${memberGroupBadgeHtml_(winner.group, { compact: true })}
+          </div>
+          <div class="games-winner-metrics">
+            <div><span>Final code</span><strong>${escapeHtml_(winner.finalAnswer || '----')}</strong></div>
+            <div><span>Mission Points</span><strong>${Number(winner.missionPoints || 0)}</strong></div>
+            <div><span>Participation</span><strong>${Number(winner.participationRate || 0).toFixed(0)}%</strong></div>
+            <div><span>Reward</span><strong>+${Number(winner.rewardStars || 6)} stars each</strong></div>
+          </div>
+          <div class="games-winner-crew">
+            ${visibleNames.map(name => `<span>${escapeHtml_(name)}</span>`).join('')}
+            ${extra ? `<span>+${extra} more</span>` : ''}
+          </div>
+        </div>
+      </article>
+    `;
+  }).join('');
+}
+
+function renderGameGuide_(game) {
+  const week = game && game.week ? game.week : {};
+  const requiredDays = Math.max(0, Number(week.requiredParticipationDays || 0));
+  const rewardStars = Math.max(0, Number(week.rewardStars || 6));
+  const requiredText = requiredDays
+    ? `${requiredDays} playable day${requiredDays === 1 ? '' : 's'}`
+    : 'the available playable days';
+  const finaleText = week.finalDate
+    ? gameDateLabel_(week.finalDate, { short: true })
+    : 'the final playable day';
+
+  const requiredEl = document.getElementById('gamesGuideRequiredDays');
+  const finaleEl = document.getElementById('gamesGuideFinaleDate');
+  const rotationNote = document.getElementById('gamesGuideRotationNote');
+  const rotationDate = document.getElementById('gamesGuideRotationDate');
+  if (requiredEl) requiredEl.textContent = requiredText;
+  if (finaleEl) finaleEl.textContent = finaleText;
+  if (rotationDate) rotationDate.textContent = gameDateLabel_(week.categoryRotationStarts, { short: true });
+  if (rotationNote) rotationNote.hidden = Number(week.gameVersion || 1) >= 2;
+  ['gamesGuideRewardStars', 'gamesGuideRewardStarsCopy'].forEach(id => {
+    const el = document.getElementById(id);
+    if (el) el.textContent = `+${rewardStars} Stars`;
+  });
+}
+
+function renderGames_(data) {
+  const state = window.__starsGameState;
+  const game = data || state.data;
+  if (!game) return;
+  state.data = game;
+
+  const week = game.week || {};
+  const viewer = game.viewer || {};
+  const groupBadge = document.getElementById('gamesGroupBadge');
+  const unassigned = document.getElementById('gamesUnassigned');
+  const weekStatus = document.getElementById('gamesWeekStatus');
+  const weekRange = document.getElementById('gamesWeekRange');
+
+  if (weekStatus) {
+    weekStatus.textContent = week.status || 'Loading';
+    weekStatus.className = `games-week-status is-${gameStateClass_(week.status)}`;
+  }
+  if (weekRange) {
+    weekRange.textContent = `${gameDateLabel_(week.startDate, { short: true })} to ${gameDateLabel_(week.endDate, { short: true })}`;
+  }
+  if (groupBadge) groupBadge.innerHTML = viewer.group ? memberGroupBadgeHtml_(viewer.group) : '<span class="games-no-group">Unassigned</span>';
+  if (unassigned) unassigned.hidden = !!viewer.group;
+
+  renderGameGuide_(game);
+  renderGameMission_(game);
+  renderGameTeam_(game);
+  renderGameJourney_(game);
+  renderGameWinners_(game);
+  if (typeof renderSnakeHub_ === 'function') renderSnakeHub_(game.snake || {});
+}
+
+function applyStarsGameResponse_(data, requestSeq) {
+  const state = window.__starsGameState;
+  const seq = Number(requestSeq || 0);
+  if (seq && seq < Number(state.appliedSeq || 0)) return state.data;
+  if (seq) state.appliedSeq = seq;
+  const previousSessionId = state.data && state.data.today && state.data.today.session
+    ? state.data.today.session.id
+    : '';
+  const nextSessionId = data && data.today && data.today.session ? data.today.session.id : '';
+  if (previousSessionId !== nextSessionId) state.answers = loadGameDraft_(nextSessionId);
+
+  state.data = data || null;
+  const serverNow = data && Date.parse(data.serverNow || '');
+  state.serverOffsetMs = Number.isFinite(serverNow) ? serverNow - Date.now() : 0;
+  const savedAnswers = data && data.today && data.today.session && data.today.session.answers;
+  if (savedAnswers && typeof savedAnswers === 'object') {
+    state.answers = Object.assign({}, state.answers, savedAnswers);
+  }
+  if (data && data.today && String(data.today.state || '').toLowerCase() === 'submitted') {
+    clearGameDraft_(nextSessionId);
+  }
+
+  const bundle = window.__starsProfileBundle || (window.__starsProfileBundle = {});
+  bundle.game = data;
+  renderGames_(data);
+
+  if (Number(data && data.rewardsIssued || 0) > 0 && !state.rewardRefreshQueued) {
+    state.rewardRefreshQueued = true;
+    invalidateGasCache_('starsGetLeaderboard', {});
+    safeToast(`${Number(data.rewardsIssued)} weekly game reward${Number(data.rewardsIssued) === 1 ? '' : 's'} issued.`, 'success');
+    setTimeout(() => {
+      initDashboardProfile({ force: true }).finally(() => {
+        state.rewardRefreshQueued = false;
+      });
+    }, 0);
+  }
+  return data;
+}
+
+function loadStarsGame_(opts = {}) {
+  const state = window.__starsGameState;
+  if (state.loadPromise) return state.loadPromise;
+  state.loading = true;
+  const requestSeq = ++state.requestSeq;
+
+  const promise = gas('starsGameGetDashboard', {})
+    .then(data => applyStarsGameResponse_(data, requestSeq))
+    .catch(err => {
+      if (requestSeq >= Number(state.appliedSeq || 0) && !state.data &&
+          typeof renderSnakeRecordAchievementsError_ === 'function') {
+        renderSnakeRecordAchievementsError_();
+      }
+      if (!opts.silent) safeToast(err.message || 'Failed to load the weekly game.', 'danger');
+      throw err;
+    })
+    .finally(() => {
+      if (state.loadPromise === promise) {
+        state.loading = false;
+        state.loadPromise = null;
+      }
+    });
+  state.loadPromise = promise;
+  return promise;
+}
+
+async function startStarsGame_() {
+  const state = window.__starsGameState;
+  const requestSeq = ++state.requestSeq;
+  const button = document.querySelector('[data-game-start]');
+  if (button) button.disabled = true;
+  try {
+    const data = await gas('starsGameStart', {});
+    state.answers = {};
+    applyStarsGameResponse_(data, requestSeq);
+  } catch (err) {
+    safeToast(err.message || 'Could not start today\'s mission.', 'danger');
+  } finally {
+    if (button && button.isConnected) button.disabled = false;
+  }
+}
+
+async function submitStarsGame_() {
+  const state = window.__starsGameState;
+  const requestSeq = ++state.requestSeq;
+  const button = document.querySelector('[data-game-submit]');
+  if (button) button.disabled = true;
+  try {
+    const sessionId = state.data && state.data.today && state.data.today.session
+      ? state.data.today.session.id
+      : '';
+    const data = await gas('starsGameSubmit', { answers: state.answers });
+    clearGameDraft_(sessionId);
+    applyStarsGameResponse_(data, requestSeq);
+    safeToast('Signal fragments transmitted to your group.', 'success');
+  } catch (err) {
+    safeToast(err.message || 'Could not transmit your answers.', 'danger');
+    if (button && button.isConnected) button.disabled = false;
+  }
+}
+
+function startGamesPolling_() {
+  const state = window.__starsGameState;
+  if (state.pollId) return;
+  state.pollId = setInterval(() => {
+    const panel = document.getElementById('tab-games');
+    if (!panel || !panel.classList.contains('active') || document.hidden) return;
+    if (window.XSAuth && !window.XSAuth.isSignedIn()) return;
+    loadStarsGame_({ silent: true }).catch(() => {});
+  }, 15000);
+}
+
+function wireGameEventsOnce() {
+  const state = window.__starsGameState;
+  if (state.wired) return;
+  state.wired = true;
+  startGamesPolling_();
+
+  const root = document.getElementById('tab-games');
+  if (!root) return;
+  root.addEventListener('click', event => {
+    const start = event.target.closest('[data-game-start]');
+    if (start) {
+      startStarsGame_();
+      return;
+    }
+
+    const submit = event.target.closest('[data-game-submit]');
+    if (submit) {
+      submitStarsGame_();
+      return;
+    }
+
+    const option = event.target.closest('[data-game-option]');
+    if (!option || option.disabled) return;
+    const index = Number(option.dataset.fragmentIndex);
+    const answer = String(option.dataset.gameOption || '').toUpperCase();
+    if (!Number.isFinite(index) || !answer) return;
+    state.answers[index] = answer;
+    const sessionId = state.data && state.data.today && state.data.today.session
+      ? state.data.today.session.id
+      : '';
+    saveGameDraft_(sessionId, state.answers);
+    renderGameMission_(state.data);
+  });
+}
+
+function wireGameLauncherOnce_() {
+  const tabButton = document.getElementById('tabGamesBtn');
+  if (!tabButton || tabButton.__starsGameLauncherWired) return;
+  tabButton.__starsGameLauncherWired = true;
+  tabButton.addEventListener('click', () => {
+    wireGameEventsOnce();
+    loadStarsGame_({ silent: false }).catch(() => {});
+  });
+}
+
+if (document.readyState === 'loading') {
+  document.addEventListener('DOMContentLoaded', wireGameLauncherOnce_);
+} else {
+  wireGameLauncherOnce_();
+}
+</script>

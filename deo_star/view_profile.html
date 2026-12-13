@@ -1,0 +1,557 @@
+        <div class="tab-content active" id="tab-profile">
+          <div class="profile-top-bar">
+            <h1 class="page-title">My Profile</h1>
+            <div class="profile-actions">
+              <!-- <button class="analytics-btn">
+                <i class="fa-solid fa-chart-line"></i>
+                Analytics
+              </button> -->
+              <button type="button" class="auth-logout-chip" id="authHeaderSignOutBtn" data-auth-signout>
+                <i class="fa-solid fa-arrow-right-from-bracket"></i>
+                <span>Sign Out</span>
+              </button>
+            </div>
+          </div>
+
+          <div class="profile-grid">
+            <!-- Left Column -->
+            <div class="profile-left">
+              <!-- User Card -->
+              <div class="user-card" id="userCard">
+                <div class="profile-cover-media" id="profileCoverMedia" aria-hidden="true"></div>
+                <div class="profile-identity-panel">
+                  <div class="profile-avatar-stage">
+                    <div id="profileAvatar" class="user-avatar-large"></div>
+                    <button
+                      type="button"
+                      class="profile-avatar-settings-btn"
+                      id="profileAvatarSettingsBtn"
+                      data-bs-toggle="modal"
+                      data-bs-target="#profileAvatarSettingsModal"
+                      aria-controls="profileAvatarSettingsModal"
+                      aria-haspopup="dialog"
+                      aria-label="Open profile avatar settings"
+                      title="Avatar settings"
+                      hidden
+                    >
+                      <i class="fa-solid fa-gear" aria-hidden="true"></i>
+                    </button>
+                  </div>
+                  <div class="profile-identity-copy">
+                    <h2 id="profileName" class="user-name-large"></h2>
+                    <p id="profileEmail" class="user-email-large"></p>
+                    <div id="profileGroupBadge" class="profile-group-badge-slot" hidden></div>
+                  </div>
+                </div>
+              </div>
+
+              <!-- Recent Activity -->
+              <div class="recent-activity-card">
+                <h3><i class="fa-solid fa-clock-rotate-left"></i> Recent Activity</h3>
+
+                <!-- JS will fill this -->
+                <div id="recentActivityContainer">
+                  <div class="activity-item-small">
+                    <div class="activity-date"></div>
+                    <div class="activity-title"></div>
+                    <div class="activity-stars negative"></div>
+                    <span class="status-badge pending-badge"></span>
+                  </div>
+                </div>
+              </div>
+            </div>
+
+            <!-- Right Column -->
+            <div class="profile-right">
+              <!-- === DAILY CHECK-IN CARD === -->
+              <div id="dailyCard" class="daily-card">
+                <div class="daily-card-left">
+                  <div class="daily-icon-wrap">
+                    <div class="daily-orbit"></div>
+                    <div class="daily-star">
+                      <i class="fa-solid fa-star"></i>
+                    </div>
+                  </div>
+
+                  <div class="daily-text">
+                    <div class="daily-title">Daily Check-In</div>
+                    <div class="daily-subtitle">
+                      Log in today to earn bonus stars.
+                    </div>
+
+                    <div class="daily-meta">
+                      <span class="daily-window" id="dailyWindowText">
+                      </span>
+                      <span class="daily-streak">
+                        Streak: <span class="daily-streak-count" id="dailyStreakCount">0</span> days
+                      </span>
+                    </div>
+                  </div>
+                </div>
+
+                <div class="daily-card-right">
+                  <button id="dailyCheckinBtn" class="daily-btn">
+                    <!-- +1.0 -->
+                    <span class="daily-btn-label">Check in &nbsp;+1.0★</span> 
+                    <span class="daily-btn-pulse"></span>
+                  </button>
+
+                  <div class="daily-status-text" id="dailyStatusText">
+                    You haven’t checked in yet today.
+                  </div>
+                </div>
+              </div>
+              <div class="admin-tabs" id="profileSubTabs">
+                <button type="button" class="admin-tab-btn active" data-profile-tab="summary">
+                  <i class="fa-solid fa-star"></i>
+                  Stars Summary
+                </button>
+                <button type="button" class="admin-tab-btn" data-profile-tab="ledger">
+                  <i class="fa-solid fa-list-ol"></i>
+                  My Ledger
+                </button>
+                <button type="button" class="admin-tab-btn" data-profile-tab="myq">
+                  <i class="fa-solid fa-list-check"></i>
+                  My Queues
+                </button>
+                <button type="button" class="admin-tab-btn" data-profile-tab="claim">
+                  <i class="fa-solid fa-paper-plane"></i>
+                  Submit Claim
+                </button>
+                <button type="button" class="admin-tab-btn" data-profile-tab="reds">
+                  <i class="fa-solid fa-gift"></i>
+                  My Token Claims
+                </button>
+                <button type="button" class="admin-tab-btn" data-profile-tab="calendar">
+                  <i class="fa-regular fa-calendar-days"></i>
+                  Calendar
+                </button>
+              </div>
+
+              <!-- Sub-section: My Redemptions -->
+              <div class="admin-section profile-section" id="profile-tab-reds">
+                <div class="section-card">
+                  <div class="section-header">
+                    <h3><i class="fa-solid fa-gift"></i> My Token Claims</h3>
+                    <div class="section-controls">
+                      <select class="filter-select" id="redemptionsStatusFilter">
+                        <option value="ALL">All statuses</option>
+                        <option value="pending">Pending</option>
+                        <option value="approved">Approved</option>
+                        <option value="cancelled">Cancelled</option>
+                        <option value="rejected">Rejected</option>
+                      </select>
+                      <span class="total-count" id="redemptionsTotalCount">0 total</span>
+                    </div>
+                  </div>
+
+                  <div class="table-container">
+                    <table class="data-table">
+                      <thead>
+                        <tr>
+                          <th>Date</th>
+                          <th>Item</th>
+                          <th>Stars</th>
+                          <th>Status</th>
+                          <th>Note</th>
+                          <th>Action</th>
+                        </tr>
+                      </thead>
+                      <tbody id="redemptionsTbody">
+                        <!-- filled dynamically -->
+                      </tbody>
+                    </table>
+                  </div>
+
+                  <div class="table-footer">
+                    <div class="showing-text" id="redemptionsShowingText">Showing 0-0 of 0</div>
+                    <div class="pagination" id="redemptionsPagination">
+                      <!-- page buttons injected by JS -->
+                    </div>
+                  </div>
+                </div>
+              </div>
+
+              <!-- Sub-section: My Ledger -->
+              <div class="admin-section profile-section" id="profile-tab-ledger">
+                <div class="section-card">
+                  <div class="section-header">
+                    <h3><i class="fa-solid fa-list-ol"></i> My Ledger</h3>
+                  </div>                  
+
+                  <div class="table-container">
+                    <table class="data-table">
+                      <thead>
+                        <tr>
+                          <th>Date</th>
+                          <th>Activity</th>
+                          <th>Stars</th>
+                          <th>Time Reference</th>
+                          <th>Status</th>
+                          <th>Note</th>
+                        </tr>
+                      </thead>
+                      <tbody id="ledgerTbody">
+                        <!-- filled dynamically -->
+                      </tbody>
+                    </table>
+                  </div>
+
+                  <div class="table-footer">
+                    <div class="showing-text" id="ledgerShowingText">Showing 0-0 of 0</div>
+                    <div class="pagination" id="ledgerPagination">
+                      <!-- ledger paging if you want later -->
+                    </div>
+                  </div>
+                </div>
+              </div>
+
+              <!-- Sub-section: My Queues -->
+              <div class="admin-section profile-section" id="profile-tab-myq">
+                <div class="section-card">
+                  <div class="section-header">
+                    <h3><i class="fa-solid fa-list-check"></i> My Queues</h3>
+                    <div class="section-controls">
+                      <input
+                        type="text"
+                        class="filter-input"
+                        id="myqSearchInput"
+                        placeholder="Search key or summary..."
+                      >
+                      <select class="filter-select" id="myqStatusFilter">
+                        <option value="ALL">All statuses</option>
+                        <!-- JS will append more options from bundle.myQueue.statuses -->
+                      </select>
+                      <span class="total-count" id="myqTotalCount">0 total</span>
+                    </div>
+                  </div>
+
+                  <div class="table-container">
+                    <table class="data-table">
+                      <thead>
+                        <tr>
+                          <th>Key</th>
+                          <th>Summary</th>
+                          <th>Status</th>
+                          <th>Updated</th>
+                          <th>Link</th>
+                        </tr>
+                      </thead>
+                      <tbody id="myqTbody">
+                        <!-- filled dynamically -->
+                      </tbody>
+                    </table>
+                  </div>
+
+                  <div class="table-footer">
+                    <div class="showing-text" id="myqShowingText">Showing 0-0 of 0</div>
+                    <div class="pagination" id="myqPagination">
+                      <!-- optional: add paging later -->
+                    </div>
+                  </div>
+                </div>
+              </div>
+
+              <!-- Sub-section: Submit Claim -->
+              <div class="admin-section profile-section" id="profile-tab-claim">
+                <div class="claim-card claim-workspace">
+                    <div class="card-header-flex">
+                      <h3><i class="fa-solid fa-paper-plane"></i> Submit Claim</h3>
+                      <span id="suggestedBadge" class="suggested-badge" aria-live="polite"></span>
+                    </div>
+
+                    <div class="claim-form-grid">
+                      <div class="form-group">
+                        <label for="claimActivitySelect">
+                          Activity
+                          <span class="claim-field-requirement">Required</span>
+                        </label>
+                        <select id="claimActivitySelect" class="form-select" required>
+                          <option value="" selected disabled>Select activity...</option>
+                        </select>
+                      </div>
+
+                      <div class="form-group">
+                        <label for="claimReferenceSelect">
+                          Resolved request reference
+                          <span class="claim-field-requirement">Required</span>
+                        </label>
+                        <select
+                          id="claimReferenceSelect"
+                          class="form-select"
+                          aria-describedby="claimReferenceError"
+                          required
+                        >
+                          <option value="" selected disabled>Select an eligible request...</option>
+                        </select>
+                        <div class="invalid-feedback" id="claimReferenceError">
+                          Choose an eligible resolved request.
+                        </div>
+                      </div>
+
+                      <div class="form-group claim-proof-field">
+                        <label for="claimProofInput">
+                          Proof link
+                          <span class="claim-field-requirement">Required</span>
+                        </label>
+                        <input
+                          id="claimProofInput"
+                          type="url"
+                          class="form-input"
+                          placeholder="https://drive.google.com/..."
+                          aria-describedby="claimProofHelp claimProofError"
+                          required
+                        >
+                        <small class="text-muted" id="claimProofHelp">Use a valid http:// or https:// link.</small>
+                        <div class="invalid-feedback" id="claimProofError">
+                          Enter a valid link beginning with http:// or https://.
+                        </div>
+                      </div>
+                    </div>
+
+                    <div class="claim-form-actions">
+                      <button
+                        id="btnQuickClaim"
+                        type="button"
+                        class="submit-btn is-disabled"
+                        disabled
+                        aria-disabled="true"
+                      >
+                        <i class="fa-solid fa-paper-plane"></i>
+                        Submit Claim
+                      </button>
+                    </div>
+                </div>
+              </div>
+
+              <!-- Sub-section: Stars Summary -->
+              <div class="admin-section profile-section active" id="profile-tab-summary">
+                <div class="stars-summary-layout">
+                    <section class="stars-summary-card claim-summary-card" aria-labelledby="claimStarsSummaryTitle">
+                      <h3 id="claimStarsSummaryTitle"><i class="fa-solid fa-star"></i> Stars Summary</h3>
+
+                      <div class="stars-grid">
+                        <div class="star-item available">
+                          <div class="star-item-content">
+                            <div class="star-item-icon"><i class="fa-solid fa-wallet"></i></div>
+                            <div class="star-item-info">
+                              <div class="star-label">Available</div>
+                              <div id="starsAvailable" class="star-value available">0</div>
+                            </div>
+                          </div>
+                          <div class="star-progress">
+                            <div class="star-progress-bar" style="transform: scaleX(0)" id="availableProgress"></div>
+                          </div>
+                        </div>
+
+                        <div class="star-item earned">
+                          <div class="star-item-content">
+                            <div class="star-item-icon"><i class="fa-solid fa-arrow-trend-up"></i></div>
+                            <div class="star-item-info">
+                              <div class="star-label">Earned</div>
+                              <div id="starsEarned" class="star-value earned">0</div>
+                            </div>
+                          </div>
+                          <div class="star-progress">
+                            <div class="star-progress-bar" style="transform: scaleX(0)" id="earnedProgress"></div>
+                          </div>
+                        </div>
+
+                        <div class="star-item redeemed">
+                          <div class="star-item-content">
+                            <div class="star-item-icon"><i class="fa-solid fa-gift"></i></div>
+                            <div class="star-item-info">
+                              <div class="star-label">Redeemed</div>
+                              <div id="starsRedeemed" class="star-value redeemed">0</div>
+                            </div>
+                          </div>
+                          <div class="star-progress">
+                            <div class="star-progress-bar" style="transform: scaleX(0)" id="redeemedProgress"></div>
+                          </div>
+                        </div>
+                      </div>
+
+                      <div id="entriesSummary" class="entries-summary">
+                        <div class="entries-summary-item total">
+                          <div class="entries-summary-label">Total Entries</div>
+                          <strong id="summaryTotal">0</strong>
+                        </div>
+                        <div class="entries-summary-item pending">
+                          <div class="entries-summary-label">Pending</div>
+                          <strong id="summaryPending">0</strong>
+                        </div>
+                        <div class="entries-summary-item approved">
+                          <div class="entries-summary-label">Approved</div>
+                          <strong id="summaryApproved">0</strong>
+                        </div>
+                        <div class="entries-summary-item rejected">
+                          <div class="entries-summary-label">Rejected</div>
+                          <strong id="summaryRejected">0</strong>
+                        </div>
+                        <div class="entries-summary-item redemptions">
+                          <div class="entries-summary-label">Token Claims</div>
+                          <strong id="summaryRedemptions">0</strong>
+                        </div>
+                      </div>
+                    </section>
+
+                    <section class="claim-insights-card" aria-labelledby="claimInsightsTitle">
+                      <div class="claim-insights-header">
+                        <h3 id="claimInsightsTitle"><i class="fa-solid fa-chart-line"></i> Earning Insights</h3>
+                      </div>
+
+                      <div class="claim-insights-grid">
+                        <div class="claim-insight">
+                          <span>Eligible References</span>
+                          <strong id="claimInsightEligible">0</strong>
+                          <small id="claimInsightEligibleNote">0 resolved requests ready to claim</small>
+                        </div>
+                        <div class="claim-insight" title="Approved claims divided by claims with a final decision">
+                          <span>Approval Rate</span>
+                          <strong id="claimInsightApprovalRate">-</strong>
+                          <small id="claimInsightApprovalNote">No decided claims yet</small>
+                        </div>
+                        <div class="claim-insight">
+                          <span>Pending Stars</span>
+                          <strong id="claimInsightPendingStars">0 stars</strong>
+                          <small id="claimInsightPendingNote">0 claims awaiting review</small>
+                        </div>
+                        <div class="claim-insight">
+                          <span>Last 30 Days</span>
+                          <strong id="claimInsightRecentStars">0 stars</strong>
+                          <small id="claimInsightRecentNote">No approved stars in the last 30 days</small>
+                        </div>
+                      </div>
+
+                      <div class="claim-opportunities">
+                        <h4>Highest-Value Activities</h4>
+                        <div class="claim-opportunity-list" id="claimTopActivities"></div>
+                      </div>
+                    </section>
+                </div>
+              </div>
+
+              <!-- Sub-section: Company Calendar -->
+              <div class="admin-section profile-section" id="profile-tab-calendar">
+                <section class="company-calendar-tool" aria-labelledby="profileCalendarTitle">
+                  <div class="company-calendar-header">
+                    <div>
+                      <h3 id="profileCalendarTitle"><i class="fa-regular fa-calendar-days"></i> Company Calendar</h3>
+                      <p id="profileCalendarMonthLabel">Loading calendar...</p>
+                    </div>
+                    <div class="company-calendar-nav" aria-label="Calendar month navigation">
+                      <button type="button" class="icon-btn" id="profileCalendarPrevBtn" title="Previous month" aria-label="Previous month">
+                        <i class="fa-solid fa-chevron-left"></i>
+                      </button>
+                      <button type="button" class="icon-btn" id="profileCalendarTodayBtn" title="Current month" aria-label="Go to current month">
+                        <i class="fa-solid fa-calendar-day"></i>
+                      </button>
+                      <button type="button" class="icon-btn" id="profileCalendarNextBtn" title="Next month" aria-label="Next month">
+                        <i class="fa-solid fa-chevron-right"></i>
+                      </button>
+                    </div>
+                  </div>
+
+                  <div class="company-calendar-summary" aria-label="Monthly calendar summary">
+                    <div class="company-calendar-stat">
+                      <span>Operating Days</span>
+                      <strong id="profileCalendarOperatingCount">0</strong>
+                    </div>
+                    <div class="company-calendar-stat">
+                      <span>Holidays &amp; Closures</span>
+                      <strong id="profileCalendarHolidayCount">0</strong>
+                    </div>
+                    <div class="company-calendar-stat">
+                      <span>Login Open</span>
+                      <strong id="profileCalendarLoginCount">0</strong>
+                    </div>
+                    <div class="company-calendar-stat">
+                      <span>Streak Protected</span>
+                      <strong id="profileCalendarProtectedCount">0</strong>
+                    </div>
+                  </div>
+
+                  <div class="company-calendar-board" aria-label="Company operating calendar">
+                    <div class="company-calendar-weekdays" aria-hidden="true">
+                      <span>Sun</span><span>Mon</span><span>Tue</span><span>Wed</span><span>Thu</span><span>Fri</span><span>Sat</span>
+                    </div>
+                    <div class="company-calendar-grid" id="profileCalendarGrid" aria-live="polite"></div>
+                  </div>
+
+                  <div class="company-calendar-detail" id="profileCalendarDetail" aria-live="polite">
+                    <div class="company-calendar-detail-main">
+                      <span class="company-calendar-detail-date">Select a date</span>
+                      <strong>Calendar details will appear here.</strong>
+                    </div>
+                  </div>
+
+                  <div class="company-calendar-legend" aria-label="Calendar legend">
+                    <span><i class="calendar-legend-dot is-operating"></i> Operating</span>
+                    <span><i class="calendar-legend-dot is-holiday"></i> Holiday</span>
+                    <span><i class="calendar-legend-dot is-closure"></i> Closure</span>
+                    <span><i class="calendar-legend-dot is-weekend"></i> Weekend</span>
+                  </div>
+                </section>
+              </div>
+            </div>
+
+            <!-- Online Users Rail -->
+            <aside class="profile-online-rail" aria-labelledby="onlineUsersTitle">
+              <section class="profile-online-card" id="onlineUsersCard">
+                <header class="profile-online-header">
+                  <div class="profile-online-heading">
+                    <span class="profile-online-heading-icon" aria-hidden="true">
+                      <i class="fa-solid fa-user-group"></i>
+                    </span>
+                    <div>
+                      <h2 id="onlineUsersTitle">Online now</h2>
+                      <p>Using DEO Stars</p>
+                    </div>
+                  </div>
+                  <div class="profile-online-header-actions">
+                    <span class="profile-online-count" id="onlineUsersCount">--</span>
+                    <button
+                      type="button"
+                      class="profile-online-refresh-btn"
+                      id="onlineUsersRefreshBtn"
+                      aria-label="Refresh online users"
+                      title="Refresh online users"
+                    >
+                      <i class="fa-solid fa-rotate" aria-hidden="true"></i>
+                    </button>
+                  </div>
+                </header>
+
+                <div class="profile-online-summary" id="onlineUsersSummary" role="status" aria-live="polite" aria-atomic="true">
+                  <span class="profile-online-live-dot" aria-hidden="true"></span>
+                  <span id="onlineUsersSummaryText">Connecting to live presence...</span>
+                </div>
+
+                <ul
+                  class="profile-online-list"
+                  id="onlineUsersList"
+                  role="list"
+                  aria-label="Currently online DEO Stars users"
+                  aria-busy="true"
+                >
+                  <li class="profile-online-skeleton" aria-hidden="true">
+                    <span></span><div><i></i><i></i></div>
+                  </li>
+                  <li class="profile-online-skeleton" aria-hidden="true">
+                    <span></span><div><i></i><i></i></div>
+                  </li>
+                  <li class="profile-online-skeleton" aria-hidden="true">
+                    <span></span><div><i></i><i></i></div>
+                  </li>
+                </ul>
+
+                <footer class="profile-online-footer">
+                  <i class="fa-solid fa-shield-halved" aria-hidden="true"></i>
+                  <span>Presence updates automatically and expires after inactivity.</span>
+                </footer>
+              </section>
+            </aside>
+          </div>
+        </div>
+
+        <!-- Redeem Tab -->

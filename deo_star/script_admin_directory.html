@@ -1,0 +1,413 @@
+<script>
+function renderAdminDirectory(users) {
+  const tbody = document.getElementById('adminDirectoryBody');
+  const tpl   = document.getElementById('tmplAdminDirectoryRow');
+  if (!tbody || !tpl) return;
+
+  tbody.innerHTML = '';
+
+  (users || []).forEach(u => {
+    const row = tpl.content.firstElementChild.cloneNode(true);
+
+    const email = (u.email || '').trim();
+    const name  = (u.name  || email || '—').trim();
+
+    // from DB: Enabled (bool) + is_super
+    const enabled = !!(u.enabled ?? true);
+    const isSuper = !!(u.isSuper || u.is_super);
+
+    // role label just for display
+    const roleLabel = isSuper ? 'Super Admin' : 'Admin';
+
+    row.dataset.userId = email;
+
+    // Avatar + name + email
+    const avatarEl = row.querySelector('.directory-avatar');
+    const nameEl   = row.querySelector('.directory-user-name');
+    const emailEl  = row.querySelector('.directory-user-email');
+
+    if (avatarEl) avatarEl.textContent = initials(name, email);
+    if (nameEl)   nameEl.textContent   = name;
+    if (emailEl)  emailEl.textContent  = email || '—';
+
+    // Role badge
+    const roleBadge = row.querySelector('.role-badge');
+    if (roleBadge) {
+      roleBadge.textContent = roleLabel;
+      roleBadge.classList.toggle('admin', true);
+    }
+
+    // Enabled checkbox
+    const enabledChk = row.querySelector('.dir-toggle-enabled');
+    if (enabledChk) {
+      enabledChk.checked = enabled;
+      enabledChk.addEventListener('change', async () => {
+        await updateAdminFlags(email, enabledChk.checked, isSuper);
+      });
+    }
+
+    // Is Super checkbox
+    const superChk = row.querySelector('.dir-toggle-super');
+    if (superChk) {
+      superChk.checked = isSuper;
+      superChk.addEventListener('change', async () => {
+        await updateAdminFlags(email, enabled, superChk.checked);
+      });
+    }
+
+    // Joined date – not in your sheet yet; leave blank
+    const joinedEl = row.querySelector('.directory-user-joined');
+    if (joinedEl) joinedEl.textContent = u.joined || '';
+
+    tbody.appendChild(row);
+  });
+}
+
+
+function applyAdminDirectoryFilters() {
+  const all = Array.isArray(window.__adminDirectoryRows)
+    ? window.__adminDirectoryRows
+    : [];
+
+  const searchEl = document.getElementById('adminDirectorySearch');
+  const roleSel  = document.getElementById('adminDirectoryRoleFilter');
+
+  const q = searchEl ? String(searchEl.value || '').trim().toLowerCase() : '';
+  const roleFilter = roleSel ? (roleSel.value || 'all').toLowerCase() : 'all';
+
+  let filtered = all.filter(u => {
+    const name  = String(u.name  || '').toLowerCase();
+    const email = String(u.email || '').toLowerCase();
+    const roleRaw = (u.role ||
+      (u.isSuper || u.is_super ? 'Super Admin' : 'Admin') ||
+      'User').toLowerCase();
+
+    // search on name or email
+    if (q && !name.includes(q) && !email.includes(q)) return false;
+
+    // role filter
+    if (roleFilter === 'admin') {
+      return roleRaw.includes('admin');          // Admin + Super Admin
+    } else if (roleFilter === 'user') {
+      return !roleRaw.includes('admin');        // plain users if ever present
+    }
+    return true; // all
+  });
+
+  renderAdminDirectory(filtered);
+}
+
+// ===================================================
+// Admin Directory Modal (Add / Edit Admin)
+// ===================================================
+window.__adminDirectoryModalInstance = window.__adminDirectoryModalInstance || null;
+window.__adminDirectoryFormWired     = window.__adminDirectoryFormWired     || false;
+
+function getAdminDirectoryModal() {
+  if (!__adminDirectoryModalInstance) {
+    const el = document.getElementById('adminDirectoryModal');
+    if (!el || !window.bootstrap || !bootstrap.Modal) return null;
+    __adminDirectoryModalInstance = new bootstrap.Modal(el);
+  }
+  return __adminDirectoryModalInstance;
+}
+
+function resetAdminDirectoryForm(mode, rec) {
+  const isEdit = mode === 'edit';
+  const row = rec || {};
+
+  const titleEl    = document.getElementById('adminDirectoryModalTitle');
+  const subEl      = document.getElementById('adminDirectoryModalSubtitle');
+  const modeEl     = document.getElementById('adminDirectoryFormMode');
+  const idEl       = document.getElementById('adminDirectoryUserId');
+
+  const nameEl     = document.getElementById('adminUserName');
+  const emailEl    = document.getElementById('adminUserEmail');
+  const deptEl     = document.getElementById('adminUserDept');
+  const sectionEl  = document.getElementById('adminUserSection');
+  const roleEl     = document.getElementById('adminUserRole');
+  const enabledEl  = document.getElementById('adminUserEnabled');
+  const superEl    = document.getElementById('adminUserSuper');
+  const joinedTxt  = document.getElementById('adminUserJoinedText');
+
+  if (modeEl) modeEl.value = mode;
+  if (idEl)   idEl.value   = isEdit ? (row.email || '') : '';
+
+  if (titleEl) {
+    titleEl.textContent = isEdit ? 'Edit Admin' : 'Add Admin';
+  }
+  if (subEl) {
+    subEl.textContent = isEdit
+      ? 'Update this admin’s access for XS-DEO Stars.'
+      : 'Create admin access for XS-DEO Stars.';
+  }
+
+  if (nameEl) {
+    nameEl.value = isEdit
+      ? (row.name || row.displayName || row.email || '')
+      : '';
+  }
+
+  if (emailEl) {
+    emailEl.value = isEdit ? (row.email || '') : '';
+    emailEl.disabled = isEdit;
+  }
+
+  if (deptEl) {
+    deptEl.value = isEdit ? (row.department || row.dept || '') : '';
+  }
+
+  if (sectionEl) {
+    sectionEl.value = isEdit ? (row.section || row.team || '') : '';
+  }
+
+  if (roleEl) {
+    const roleRaw = row.role || 'admin';
+    roleEl.value = isEdit ? roleRaw.toLowerCase() : 'admin';
+  }
+
+  if (enabledEl) {
+    enabledEl.checked = isEdit ? !!(row.enabled ?? true) : true;
+  }
+
+  if (superEl) {
+    superEl.checked = isEdit ? !!(row.isSuper || row.is_super) : false;
+  }
+
+  if (joinedTxt) {
+    const joined = row.joined || row.createdAt || row.firstSeen || '';
+    joinedTxt.textContent = joined
+      ? `Joined: ${joined}`
+      : 'Joined: will be set automatically';
+  }
+}
+
+function openAdminDirectoryModal(mode, rec) {
+  resetAdminDirectoryForm(mode, rec || null);
+  const modal = getAdminDirectoryModal();
+  if (modal) modal.show();
+}
+
+async function handleAdminDirectoryFormSave() {
+  const modeEl    = document.getElementById('adminDirectoryFormMode');
+  const nameEl    = document.getElementById('adminUserName');
+  const emailEl   = document.getElementById('adminUserEmail');
+  const deptEl    = document.getElementById('adminUserDept');
+  const sectionEl = document.getElementById('adminUserSection');
+  const roleEl    = document.getElementById('adminUserRole');
+  const enabledEl = document.getElementById('adminUserEnabled');
+  const superEl   = document.getElementById('adminUserSuper');
+
+  const mode   = modeEl ? modeEl.value : 'add';
+  const email  = emailEl ? String(emailEl.value || '').trim() : '';
+  let   name   = nameEl ? String(nameEl.value || '').trim() : '';
+  const dept   = deptEl ? String(deptEl.value || '').trim() : '';
+  const section= sectionEl ? String(sectionEl.value || '').trim() : '';
+  const role   = roleEl ? roleEl.value || 'admin' : 'admin';
+  const enabled= enabledEl ? !!enabledEl.checked : true;
+  let   isSuper= superEl ? !!superEl.checked : false;
+
+  if (!email) {
+    safeToast('Email is required.', 'warning');
+    if (emailEl) emailEl.focus();
+    return;
+  }
+  if (!name) name = email;
+
+  if (role === 'user') {
+    isSuper = false;
+  }
+
+  const all = Array.isArray(window.__adminDirectoryRows)
+    ? window.__adminDirectoryRows
+    : [];
+  const existing = all.find(u =>
+    String(u.email || '').toLowerCase() === email.toLowerCase()
+  );
+
+  if (mode === 'add' && existing) {
+    const ok = await appConfirm(
+      'This email is already in the admin directory. Do you want to update this admin instead?',
+      { title: 'Admin already exists' }
+    );
+    if (!ok) return;
+  }
+
+  const payload = {
+    email,
+    name,
+    enabled,
+    isSuper,
+    role,
+    department: dept,
+    section
+  };
+
+  await saveAdminUser(payload);  // existing backend call
+
+  const modal = getAdminDirectoryModal();
+  if (modal) modal.hide();
+}
+
+function wireAdminDirectoryFormEventsOnce() {
+  if (__adminDirectoryFormWired) return;
+  __adminDirectoryFormWired = true;
+
+  const saveBtn = document.getElementById('adminDirectorySaveBtn');
+  if (saveBtn && !saveBtn.__wired) {
+    saveBtn.__wired = true;
+    saveBtn.addEventListener('click', () => {
+      handleAdminDirectoryFormSave();
+    });
+  }
+}
+
+function wireAdminDirectoryEventsOnce() {
+  if (__adminDirectoryWired) return;
+  __adminDirectoryWired = true;
+
+  const searchEl = document.getElementById('adminDirectorySearch');
+  if (searchEl && !searchEl.__wired) {
+    searchEl.__wired = true;
+    let timer = null;
+    searchEl.addEventListener('input', () => {
+      if (timer) clearTimeout(timer);
+      timer = setTimeout(applyAdminDirectoryFilters, 200);
+    });
+  }
+
+  const roleSel = document.getElementById('adminDirectoryRoleFilter');
+  if (roleSel && !roleSel.__wired) {
+    roleSel.__wired = true;
+    roleSel.addEventListener('change', applyAdminDirectoryFilters);
+  }
+
+  const addBtn = document.getElementById('adminDirectoryAddBtn');
+  if (addBtn && !addBtn.__wired) {
+    addBtn.__wired = true;
+    addBtn.addEventListener('click', () => {
+      openAdminDirectoryModal('add', null);
+    });
+  }
+
+
+  // Row actions: edit / delete
+  const tbody = document.getElementById('adminDirectoryBody');
+  if (tbody && !tbody.__wiredActions) {
+    tbody.__wiredActions = true;
+
+    tbody.addEventListener('click', (evt) => {
+      const btn = evt.target.closest('button[data-action]');
+      if (!btn) return;
+
+      const action = btn.dataset.action;
+      const tr     = btn.closest('tr');
+      if (!tr) return;
+
+      const emailCell = tr.querySelector('.directory-user-email');
+      const email = emailCell ? emailCell.textContent.trim() : '';
+      if (!email) return;
+
+      const rec = (window.__adminDirectoryRows || []).find(
+        u => String(u.email || '').toLowerCase() === email.toLowerCase()
+      );
+      if (!rec) return;
+
+      if (action === 'edit-user') {
+        openAdminDirectoryModal('edit', rec);
+      } else if (action === 'delete-user') {
+        deleteAdminUser(rec.email);
+      }
+    });
+  }
+}
+
+async function reloadAdminDirectoryFromServer(opts = {}) {
+  const overlay = !!opts.overlay;            // default false
+  const toast   = (opts.toast !== false);    // default true
+  const force   = !!opts.force;
+
+  const section = document.getElementById('admin-directory'); // if you have this wrapper; ok if null
+  if (!force && section && !isVisible_(section)) return;
+
+  if (overlay) showOverlay(true);
+  try {
+    const list = await gas('starsAdminsList');
+    window.__adminDirectoryRows = Array.isArray(list) ? list : [];
+    applyAdminDirectoryFilters();
+    adminMarkFetched_('directory');
+    return list;
+  } catch (err) {
+    console.error('[reloadAdminDirectoryFromServer]', err);
+    if (toast) safeToast(err.message || 'Failed to refresh admin directory', 'danger');
+    throw err;
+  } finally {
+    if (overlay) showOverlay(false);
+  }
+}
+
+
+async function saveAdminUser(admin) {
+  if (!admin || !admin.email) return;
+
+  try {
+    showOverlay(true);
+    await gas('starsAdminsSave', admin);
+    safeToast('Admin saved.', 'success');
+    await reloadAdminDirectoryFromServer();
+  } catch (err) {
+    console.error('[saveAdminUser]', err);
+    safeToast(err.message || 'Failed to save admin', 'danger');
+  } finally {
+    showOverlay(false);
+  }
+}
+
+async function updateAdminFlags(email, enabled, isSuper) {
+  if (!email) return;
+
+  const all = Array.isArray(window.__adminDirectoryRows)
+    ? window.__adminDirectoryRows
+    : [];
+
+  const rec =
+    all.find(u =>
+      String(u.email || '').toLowerCase() === String(email || '').toLowerCase()
+    ) || { email, name: '' };
+
+  const payload = {
+    email: rec.email,
+    name:  rec.name || rec.username || rec.displayName || rec.email,
+    enabled: !!enabled,
+    isSuper: !!isSuper
+  };
+
+  await saveAdminUser(payload);
+}
+
+async function deleteAdminUser(email) {
+  if (!email) return;
+  const ok = await appConfirm('Remove this admin from the list?', {
+    title: 'Remove this admin from the list?'
+  });
+  if (!ok) return;
+
+  try {
+    showOverlay(true);
+    const res = await gas('starsAdminsDelete', { email });
+
+    if (res && res.deleted) {
+      safeToast('Admin removed.', 'success');
+    } else {
+      safeToast('No admin row was deleted (maybe already removed).', 'warning');
+    }
+
+    await reloadAdminDirectoryFromServer();
+  } catch (err) {
+    console.error('[deleteAdminUser]', err);
+    safeToast(err.message || 'Failed to delete admin', 'danger');
+  } finally {
+    showOverlay(false);
+  }
+}
+</script>

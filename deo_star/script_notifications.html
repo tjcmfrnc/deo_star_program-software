@@ -1,0 +1,247 @@
+<script>
+  (function (global) {
+    const MAX_TOASTS = 3;
+    const DEFAULT_DURATION = 6000; // ms
+    const LEAVING_MS = 180;
+
+    let queue = [];
+    let flushTimer = null;
+
+    // Ensure we have #toast-root.toast-stack
+    function ensureRoot() {
+      if (!global.document) return null;
+      let el = global.document.getElementById('toast-root');
+      if (!el) {
+        el = global.document.createElement('div');
+        el.id = 'toast-root';
+        el.className = 'toast-stack';
+        global.document.body.appendChild(el);
+      } else if (!el.classList.contains('toast-stack')) {
+        el.classList.add('toast-stack');
+      }
+      return el;
+    }
+
+    // Map aliases → canonical type
+    function mapType(rawType) {
+      const t = (rawType || 'info').toString().toLowerCase();
+      if (['success', 'ok', 'done'].includes(t)) return 'success';
+      if (['error', 'danger', 'fail', 'failed'].includes(t)) return 'error';
+      if (['warning', 'warn'].includes(t)) return 'warning';
+      if (['info', 'notice'].includes(t)) return 'info';
+      return 'info';
+    }
+
+    function defaultTitle(type) {
+      switch (type) {
+        case 'success': return 'Success';
+        case 'error':   return 'Something went wrong';
+        case 'warning': return 'Warning';
+        case 'info':
+        default:        return 'Heads up';
+      }
+    }
+
+    function iconHtml(type) {
+      switch (type) {
+        case 'success': return '<i class="fa-solid fa-circle-check"></i>';
+        case 'error':   return '<i class="fa-solid fa-circle-xmark"></i>';
+        case 'warning': return '<i class="fa-solid fa-triangle-exclamation"></i>';
+        case 'info':
+        default:        return '<i class="fa-solid fa-circle-info"></i>';
+      }
+    }
+
+    function normalizeMessage(msg) {
+      if (msg instanceof Error) return msg.message || String(msg);
+      if (msg && typeof msg === 'object' && 'message' in msg) {
+        return String(msg.message);
+      }
+      return String(msg ?? '');
+    }
+
+    // Gate on overlay: by default we DO NOT show while loading
+    function canShowNow(opts) {
+      if (opts && opts.allowDuringLoading) return true;
+      const cnt = global.__loadingCount || 0;
+      return cnt <= 0;
+    }
+
+    function scheduleFlush() {
+      if (flushTimer) return;
+      flushTimer = global.setInterval(function () {
+        if (!canShowNow({ allowDuringLoading: false })) return;
+
+        const root = ensureRoot();
+        if (!root) return;
+
+        while (queue.length) {
+          showNow(queue.shift(), root);
+        }
+
+        clearInterval(flushTimer);
+        flushTimer = null;
+      }, 400);
+    }
+
+    function removeToast(el) {
+      if (!el) return;
+      el.classList.add('toast--leaving');
+      setTimeout(function () {
+        if (el.parentNode) el.parentNode.removeChild(el);
+      }, LEAVING_MS);
+    }
+
+    function showNow(options, rootOverride) {
+      const root = rootOverride || ensureRoot();
+      if (!root) return;
+
+      const type = mapType(options.type);
+      const message = normalizeMessage(options.message);
+      const title = options.title || defaultTitle(type);
+      const duration = (typeof options.duration === 'number'
+        ? options.duration
+        : DEFAULT_DURATION);
+
+      // Cap number of visible toasts
+      const max = options.maxToasts || MAX_TOASTS;
+      while (root.children.length >= max) {
+        const first = root.firstElementChild;
+        if (!first) break;
+        removeToast(first);
+      }
+
+      const toastEl = document.createElement('div');
+      toastEl.className = 'toast toast--' + type;
+
+      // Icon
+      const iconEl = document.createElement('div');
+      iconEl.className = 'toast-icon';
+      iconEl.innerHTML = iconHtml(type);
+
+      // Body
+      const bodyEl = document.createElement('div');
+      bodyEl.className = 'toast-body';
+
+      const titleEl = document.createElement('div');
+      titleEl.className = 'toast-title';
+      titleEl.textContent = title;
+
+      const msgEl = document.createElement('div');
+      msgEl.className = 'toast-message';
+      msgEl.textContent = message;
+
+      bodyEl.appendChild(titleEl);
+      bodyEl.appendChild(msgEl);
+
+      // Close
+      const closeBtn = document.createElement('button');
+      closeBtn.type = 'button';
+      closeBtn.className = 'toast-close';
+      closeBtn.innerHTML = '&times;';
+
+      let progressEl = null;
+      let barEl = null;
+      let autoTimer = null;
+
+      // Progress bar if duration > 0
+      if (duration && duration > 0) {
+        progressEl = document.createElement('div');
+        progressEl.className = 'toast-progress';
+        barEl = document.createElement('div');
+        barEl.className = 'toast-progress-bar';
+        barEl.style.animationDuration = duration + 'ms';
+        progressEl.appendChild(barEl);
+      }
+
+      toastEl.appendChild(iconEl);
+      toastEl.appendChild(bodyEl);
+      toastEl.appendChild(closeBtn);
+      if (progressEl) toastEl.appendChild(progressEl);
+
+      root.appendChild(toastEl);
+
+      function destroy() {
+        if (!toastEl.parentNode) return;
+        toastEl.classList.add('toast--leaving');
+        clearTimeout(autoTimer);
+        setTimeout(function () {
+          if (toastEl.parentNode) {
+            toastEl.parentNode.removeChild(toastEl);
+          }
+        }, LEAVING_MS);
+      }
+
+      closeBtn.addEventListener('click', destroy);
+
+      if (duration && duration > 0) {
+        autoTimer = global.setTimeout(destroy, duration);
+      }
+
+      return toastEl;
+    }
+
+    // Main toast function – supports:
+    // Notification.toast('msg', 'success')
+    // Notification.toast('msg', { type:'success', duration:3000, title:'Nice!' })
+    // Notification.toast(err, 'error')
+    function toast(message, typeOrOptions, maybeTitle) {
+      let options = {};
+      if (typeof typeOrOptions === 'string') {
+        options.type = typeOrOptions;
+      } else if (typeof typeOrOptions === 'object' && typeOrOptions !== null) {
+        options = Object.assign({}, typeOrOptions);
+      }
+      if (typeof maybeTitle === 'string') {
+        options.title = maybeTitle;
+      }
+
+      options.message = message;
+
+      if (!canShowNow(options)) {
+        // Overlay is active → queue until idle
+        queue.push(options);
+        scheduleFlush();
+        return;
+      }
+
+      return showNow(options);
+    }
+
+    const api = {
+      toast: toast,
+      success: function (msg, opts) {
+        return toast(msg, Object.assign({}, opts, { type: 'success' }));
+      },
+      info: function (msg, opts) {
+        return toast(msg, Object.assign({}, opts, { type: 'info' }));
+      },
+      warning: function (msg, opts) {
+        return toast(msg, Object.assign({}, opts, { type: 'warning' }));
+      },
+      error: function (msg, opts) {
+        return toast(msg, Object.assign({}, opts, { type: 'error' }));
+      },
+      fromError: function (err, opts) {
+        const msg = err && err.message ? err.message : (err || 'Something went wrong.');
+        return toast(msg, Object.assign({}, opts, { type: 'error' }));
+      }
+    };
+
+    // Attach to global
+    global.AppToast = api;
+
+    // Also wire into Notification.* so your existing code using Notification.toast still works
+    if (!global.Notification) {
+      // avoid breaking native Notification, but ensure it's an object/function
+      global.Notification = function () {};
+    }
+    global.Notification.toast = api.toast;
+    global.Notification.success = api.success;
+    global.Notification.info = api.info;
+    global.Notification.warning = api.warning;
+    global.Notification.error = api.error;
+    global.Notification.fromError = api.fromError;
+
+  })(window);
+</script>

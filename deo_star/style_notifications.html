@@ -1,0 +1,184 @@
+<style>
+  /* ===================================
+     NOTIFICATION TOASTS (uses #toast-root.toast-stack)
+     =================================== */
+
+  /* Stack container (top-right) */
+  body.page-dashboard #toast-root.toast-stack {
+    position: fixed;
+    top: 20px;
+    right: 20px;
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+    z-index: 9999;
+    pointer-events: none; /* only the toasts themselves get clicks */
+  }
+
+  /* Base toast card */
+  body.page-dashboard .toast {
+    min-width: 260px;
+    max-width: 360px;
+    background: #020617;
+    color: #e5e7eb;
+    border-radius: 14px;
+    padding: 10px 12px 10px 14px;
+    box-shadow: 0 18px 40px rgba(15, 23, 42, 0.65);
+    display: grid;
+    grid-template-columns: auto 1fr auto;
+    column-gap: 10px;
+    row-gap: 2px;
+    align-items: center;
+    border: 1px solid rgba(148, 163, 184, 0.55);
+    position: relative;
+    overflow: hidden;
+    pointer-events: auto;
+    animation: toastSlideIn 0.25s ease-out;
+    font-size: 0.8rem;
+  }
+
+  /* Accent bar on the left */
+  body.page-dashboard .toast::before {
+    content: "";
+    position: absolute;
+    left: 0;
+    top: 0;
+    width: 4px;
+    height: 100%;
+    background: linear-gradient(135deg, #22c55e, #16a34a);
+  }
+
+  /* Variants: add via JS: toast.classList.add('toast--success') etc. */
+  body.page-dashboard .toast.toast--success::before {
+    background: linear-gradient(135deg, #22c55e, #16a34a);
+  }
+
+  body.page-dashboard .toast.toast--info::before {
+    background: linear-gradient(135deg, #0ea5e9, #2563eb);
+  }
+
+  body.page-dashboard .toast.toast--warning::before {
+    background: linear-gradient(135deg, #f59e0b, #b45309);
+  }
+
+  body.page-dashboard .toast.toast--error::before {
+    background: linear-gradient(135deg, #ef4444, #b91c1c);
+  }
+
+  /* Optional icon on the left */
+  body.page-dashboard .toast-icon {
+    width: 26px;
+    height: 26px;
+    border-radius: 999px;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    background: rgba(15, 23, 42, 0.9);
+    flex-shrink: 0;
+    font-size: 0.9rem;
+  }
+
+  /* Title + message */
+  body.page-dashboard .toast-body {
+    display: flex;
+    flex-direction: column;
+    gap: 2px;
+  }
+
+  body.page-dashboard .toast-title {
+    font-weight: 600;
+    font-size: 0.82rem;
+    color: #f9fafb;
+  }
+
+  body.page-dashboard .toast-message {
+    font-size: 0.78rem;
+    color: #cbd5e1;
+  }
+
+  /* Close button on the right */
+  body.page-dashboard .toast-close {
+    border: none;
+    background: transparent;
+    color: #9ca3af;
+    cursor: pointer;
+    padding: 2px;
+    border-radius: 999px;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+  }
+
+  body.page-dashboard .toast-close:hover {
+    background: rgba(148, 163, 184, 0.25);
+    color: #e5e7eb;
+  }
+
+  /* Progress bar at the bottom (optional) */
+  body.page-dashboard .toast-progress {
+    position: absolute;
+    left: 0;
+    right: 0;
+    bottom: 0;
+    height: 2px;
+    background: rgba(30, 64, 175, 0.3);
+    overflow: hidden;
+  }
+
+  body.page-dashboard .toast-progress-bar {
+    width: 100%;
+    height: 100%;
+    background: linear-gradient(90deg, #60a5fa, #818cf8);
+    transform-origin: left;
+    animation: toastProgress linear forwards;
+  }
+
+  /* Leaving state – add .toast--leaving via JS before removing */
+  body.page-dashboard .toast.toast--leaving {
+    animation: toastSlideOut 0.2s ease-in forwards;
+  }
+
+  /* Animations */
+  @keyframes toastSlideIn {
+    from {
+      opacity: 0;
+      transform: translateX(20px) translateY(4px);
+    }
+    to {
+      opacity: 1;
+      transform: translateX(0) translateY(0);
+    }
+  }
+
+  @keyframes toastSlideOut {
+    from {
+      opacity: 1;
+      transform: translateX(0);
+    }
+    to {
+      opacity: 0;
+      transform: translateX(10px);
+    }
+  }
+
+  /* Duration of the progress bar – JS can override animation-duration inline */
+  @keyframes toastProgress {
+    from { transform: scaleX(1); }
+    to   { transform: scaleX(0); }
+  }
+
+  /* Small-screen tweak */
+  @media (max-width: 600px) {
+    body.page-dashboard #toast-root.toast-stack {
+      top: 12px;
+      right: 12px;
+      left: 12px;
+      align-items: stretch;
+    }
+
+    body.page-dashboard .toast {
+      max-width: 100%;
+    }
+  }
+
+</style>

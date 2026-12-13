@@ -1,0 +1,550 @@
+<style>
+/* My Token Claims: highlight latest 3 rows */
+  #redemptionsTbody tr.token-claims-latest > td {
+    background: #dbeafe !important; /* light blue */
+  }
+
+  /* Optional: subtle left accent so it’s easier to notice */
+  #redemptionsTbody tr.token-claims-latest > td:first-child {
+    box-shadow: inset 4px 0 0 #60a5fa;
+  }
+
+  body.page-dashboard .claim-card {
+    background: linear-gradient(135deg, #ffffff 0%, #f8fafc 100%);
+    padding: 28px;
+    border-radius: 20px;
+    box-shadow: 
+      0 4px 20px rgba(15, 23, 42, 0.08),
+      0 0 0 1px rgba(148, 163, 184, 0.1) inset;
+    position: relative;
+    overflow: hidden;
+    transition: all 0.4s cubic-bezier(0.4, 0, 0.2, 1);
+  }
+
+  /* Animated gradient overlay */
+  body.page-dashboard .claim-card::before {
+    content: '';
+    position: absolute;
+    top: 0;
+    left: -100%;
+    width: 100%;
+    height: 100%;
+    background: linear-gradient(
+      90deg,
+      transparent,
+      rgba(102, 126, 234, 0.05),
+      transparent
+    );
+    transition: left 0.6s ease;
+    pointer-events: none;
+  }
+
+  body.page-dashboard .claim-card:hover::before {
+    left: 100%;
+  }
+
+  body.page-dashboard .claim-card:hover {
+    box-shadow: 
+      0 12px 40px rgba(0, 35, 149, 0.12),
+      0 0 0 1px rgba(0, 35, 149, 0.15) inset;
+    transform: translateY(-2px);
+  }
+
+  /* Enhanced header with icon */
+  body.page-dashboard .card-header-flex {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    margin-bottom: 24px;
+    position: relative;
+  }
+
+  body.page-dashboard .card-header-flex h3 {
+    margin: 0;
+    font-size: 20px;
+    font-weight: 700;
+    color: #0f172a;
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    position: relative;
+  }
+
+  body.page-dashboard .card-header-flex h3 i {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    width: 40px;
+    height: 40px;
+    background: linear-gradient(135deg, #002395 0%, #4f46e5 100%);
+    color: white;
+    border-radius: 12px;
+    font-size: 18px;
+    box-shadow: 0 4px 12px rgba(0, 35, 149, 0.3);
+    animation: iconFloat 2s ease-in-out infinite;
+  }
+
+  @keyframes iconFloat {
+    0%, 100% { transform: translateY(0px); }
+    50% { transform: translateY(-4px); }
+  }
+
+  /* Suggested badge with pulse */
+  body.page-dashboard .suggested-badge {
+    padding: 6px 14px;
+    background: linear-gradient(135deg, #fbbf24 0%, #f59e0b 100%);
+    color: white;
+    border-radius: 20px;
+    font-size: 13px;
+    font-weight: 700;
+    box-shadow: 0 4px 12px rgba(251, 191, 36, 0.4);
+    animation: badgePulse 2s ease-in-out infinite;
+    position: relative;
+  }
+
+  @keyframes badgePulse {
+    0%, 100% { transform: scale(1); box-shadow: 0 4px 12px rgba(251, 191, 36, 0.4); }
+    50% { transform: scale(1.05); box-shadow: 0 6px 16px rgba(251, 191, 36, 0.6); }
+  }
+
+  /* Form groups with smooth transitions */
+  body.page-dashboard .claim-card .form-group {
+    margin-bottom: 20px;
+    animation: slideInUp 0.4s ease-out backwards;
+  }
+
+  body.page-dashboard .claim-card .form-group:nth-child(2) { animation-delay: 0.1s; }
+  body.page-dashboard .claim-card .form-group:nth-child(3) { animation-delay: 0.2s; }
+  body.page-dashboard .claim-card .form-group:nth-child(4) { animation-delay: 0.3s; }
+
+  @keyframes slideInUp {
+    from {
+      opacity: 0;
+      transform: translateY(20px);
+    }
+    to {
+      opacity: 1;
+      transform: translateY(0);
+    }
+  }
+
+  /* Enhanced labels */
+  body.page-dashboard .claim-card .form-group label {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    font-size: 14px;
+    font-weight: 600;
+    color: #475569;
+    margin-bottom: 10px;
+    position: relative;
+  }
+
+  body.page-dashboard .claim-card .form-group label::before {
+    content: '';
+    width: 4px;
+    height: 4px;
+    background: #002395;
+    border-radius: 50%;
+    opacity: 0.6;
+  }
+
+  /* Enhanced form inputs */
+  body.page-dashboard .claim-card .form-select,
+  body.page-dashboard .claim-card .form-input {
+    width: 100%;
+    padding: 14px 16px;
+    border: 2px solid #e2e8f0;
+    border-radius: 12px;
+    font-size: 15px;
+    color: #0f172a;
+    background: white;
+    transition: all 0.3s cubic-bezier(0.4, 0, 0.2, 1);
+    position: relative;
+  }
+
+  body.page-dashboard .claim-card .form-select:hover,
+  body.page-dashboard .claim-card .form-input:hover {
+    border-color: #cbd5e1;
+  }
+
+  body.page-dashboard .claim-card .form-select:focus,
+  body.page-dashboard .claim-card .form-input:focus {
+    outline: none;
+    border-color: #002395;
+    box-shadow: 0 0 0 4px rgba(0, 35, 149, 0.1);
+    transform: translateY(-1px);
+  }
+
+  /* Submit button with enhanced animation */
+  body.page-dashboard .claim-card .submit-btn {
+    width: 100%;
+    padding: 16px;
+    background: linear-gradient(135deg, #002395 0%, #4f46e5 100%);
+    color: white;
+    border: none;
+    border-radius: 12px;
+    font-weight: 700;
+    font-size: 16px;
+    cursor: pointer;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    gap: 10px;
+    transition: all 0.3s cubic-bezier(0.4, 0, 0.2, 1);
+    position: relative;
+    overflow: hidden;
+    box-shadow: 0 4px 12px rgba(0, 35, 149, 0.3);
+  }
+
+  body.page-dashboard .claim-card .submit-btn::before {
+    content: '';
+    position: absolute;
+    top: 50%;
+    left: 50%;
+    width: 0;
+    height: 0;
+    border-radius: 50%;
+    background: rgba(255, 255, 255, 0.2);
+    transform: translate(-50%, -50%);
+    transition: width 0.6s, height 0.6s;
+  }
+
+  body.page-dashboard .claim-card .submit-btn:hover::before {
+    width: 300px;
+    height: 300px;
+  }
+
+  body.page-dashboard .claim-card .submit-btn:hover:not(:disabled) {
+    transform: translateY(-2px);
+    box-shadow: 0 8px 24px rgba(0, 35, 149, 0.4);
+  }
+
+  body.page-dashboard .claim-card .submit-btn:active:not(:disabled) {
+    transform: translateY(0);
+    box-shadow: 0 4px 12px rgba(0, 35, 149, 0.3);
+  }
+
+  body.page-dashboard .claim-card .submit-btn.is-disabled,
+  body.page-dashboard .claim-card .submit-btn:disabled {
+    opacity: 0.5;
+    cursor: not-allowed;
+    background: linear-gradient(135deg, #94a3b8 0%, #64748b 100%);
+    box-shadow: none;
+    transform: none;
+  }
+
+  /* Helper text with fade-in */
+  body.page-dashboard .claim-card .text-muted {
+    font-size: 13px;
+    color: #64748b;
+    margin-top: 8px;
+    animation: fadeIn 0.5s ease-out;
+  }
+
+  @keyframes fadeIn {
+    from { opacity: 0; }
+    to { opacity: 1; }
+  }
+
+  /* Invalid feedback */
+  body.page-dashboard .claim-card .invalid-feedback {
+    display: none;
+    padding: 10px 14px;
+    background: #fee2e2;
+    border-left: 3px solid #ef4444;
+    border-radius: 8px;
+    color: #991b1b;
+    font-size: 13px;
+    margin-top: 12px;
+    animation: shake 0.4s ease-out;
+  }
+
+  body.page-dashboard .claim-card .invalid-feedback.show {
+    display: block;
+  }
+
+  @keyframes shake {
+    0%, 100% { transform: translateX(0); }
+    25% { transform: translateX(-8px); }
+    75% { transform: translateX(8px); }
+  }
+
+  /* Loading state for form elements */
+  body.page-dashboard .claim-card .form-select.loading,
+  body.page-dashboard .claim-card .form-input.loading {
+    background: linear-gradient(
+      90deg,
+      #f8fafc 0%,
+      #e2e8f0 50%,
+      #f8fafc 100%
+    );
+    background-size: 200% 100%;
+    animation: shimmer 1.5s infinite;
+    pointer-events: none;
+  }
+
+  @keyframes shimmer {
+    0% { background-position: 200% 0; }
+    100% { background-position: -200% 0; }
+  }
+
+  /* Responsive adjustments */
+  @media (max-width: 768px) {
+    body.page-dashboard .claim-card {
+      padding: 20px;
+    }
+    
+    body.page-dashboard .card-header-flex {
+      flex-direction: column;
+      align-items: flex-start;
+      gap: 12px;
+    }
+    
+    body.page-dashboard .card-header-flex h3 {
+      font-size: 18px;
+    }
+  }
+
+  /* Submit Claim profile workspace */
+  body.page-dashboard .claim-card.claim-workspace {
+    padding: 24px;
+    overflow: visible;
+    background: #ffffff;
+    border: 1px solid #dbe3ec;
+    border-radius: 8px;
+    box-shadow: 0 2px 8px rgba(15, 23, 42, 0.06);
+    transition: none;
+  }
+
+  body.page-dashboard .claim-card.claim-workspace::before {
+    content: none;
+  }
+
+  body.page-dashboard .claim-card.claim-workspace:hover {
+    transform: none;
+    box-shadow: 0 2px 8px rgba(15, 23, 42, 0.06);
+  }
+
+  body.page-dashboard .claim-workspace .card-header-flex {
+    gap: 16px;
+    flex-wrap: wrap;
+    margin-bottom: 22px;
+    padding-bottom: 18px;
+    border-bottom: 1px solid #e2e8f0;
+  }
+
+  body.page-dashboard .claim-workspace .card-header-flex h3 {
+    gap: 9px;
+    font-size: 20px;
+  }
+
+  body.page-dashboard .claim-workspace .card-header-flex h3 i {
+    display: inline-block;
+    width: auto;
+    height: auto;
+    color: #1d4ed8;
+    background: transparent;
+    border-radius: 0;
+    box-shadow: none;
+    font-size: 16px;
+    animation: none;
+  }
+
+  body.page-dashboard .claim-workspace .suggested-badge {
+    display: inline-flex;
+    align-items: center;
+    min-height: 28px;
+    padding: 5px 9px;
+    color: #1d4ed8;
+    background: #eff6ff;
+    border: 1px solid #bfdbfe;
+    border-radius: 999px;
+    box-shadow: none;
+    font-size: 12px;
+    font-weight: 700;
+    animation: none;
+  }
+
+  body.page-dashboard .claim-workspace .suggested-badge.is-empty {
+    color: #64748b;
+    background: #f8fafc;
+    border-color: #dbe3ec;
+  }
+
+  body.page-dashboard .claim-workspace .suggested-badge:empty {
+    display: none;
+  }
+
+  body.page-dashboard .claim-form-grid {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 20px;
+  }
+
+  body.page-dashboard .claim-card.claim-workspace .form-group {
+    min-width: 0;
+    margin: 0;
+    animation: none;
+  }
+
+  body.page-dashboard .claim-card.claim-workspace .claim-proof-field {
+    grid-column: 1 / -1;
+  }
+
+  body.page-dashboard .claim-card.claim-workspace .form-group label {
+    display: flex;
+    align-items: baseline;
+    gap: 8px;
+    margin-bottom: 8px;
+    color: #334155;
+    font-size: 13px;
+    font-weight: 700;
+  }
+
+  body.page-dashboard .claim-card.claim-workspace .form-group label::before {
+    content: none;
+  }
+
+  body.page-dashboard .claim-field-requirement {
+    margin-left: auto;
+    color: #b91c1c;
+    font-size: 10px;
+    font-weight: 750;
+    text-transform: uppercase;
+  }
+
+  body.page-dashboard .claim-field-requirement.is-optional {
+    color: #64748b;
+  }
+
+  body.page-dashboard .claim-card.claim-workspace .form-select,
+  body.page-dashboard .claim-card.claim-workspace .form-input {
+    min-height: 44px;
+    padding: 10px 12px;
+    color: #0f172a;
+    background: #ffffff;
+    border: 1px solid #cbd5e1;
+    border-radius: 7px;
+    font-size: 14px;
+    transition: border-color 0.16s ease, box-shadow 0.16s ease;
+  }
+
+  body.page-dashboard .claim-card.claim-workspace .form-select:hover,
+  body.page-dashboard .claim-card.claim-workspace .form-input:hover {
+    border-color: #94a3b8;
+  }
+
+  body.page-dashboard .claim-card.claim-workspace .form-select:focus,
+  body.page-dashboard .claim-card.claim-workspace .form-input:focus {
+    transform: none;
+    border-color: #2563eb;
+    box-shadow: 0 0 0 3px rgba(37, 99, 235, 0.12);
+  }
+
+  body.page-dashboard .claim-card.claim-workspace .form-select.is-invalid,
+  body.page-dashboard .claim-card.claim-workspace .form-input.is-invalid {
+    border-color: #dc2626;
+    box-shadow: 0 0 0 3px rgba(220, 38, 38, 0.1);
+  }
+
+  body.page-dashboard .claim-card.claim-workspace .text-muted {
+    display: block;
+    margin-top: 7px;
+    color: #64748b !important;
+    font-size: 12px;
+    animation: none;
+  }
+
+  body.page-dashboard .claim-card.claim-workspace .invalid-feedback {
+    display: none;
+    margin-top: 7px;
+    padding: 0;
+    color: #b91c1c;
+    background: transparent;
+    border: 0;
+    border-radius: 0;
+    font-size: 12px;
+    animation: none;
+  }
+
+  body.page-dashboard .claim-card.claim-workspace .form-input.is-invalid ~ .invalid-feedback {
+    display: block;
+  }
+
+  body.page-dashboard .claim-form-actions {
+    display: flex;
+    justify-content: flex-end;
+    margin-top: 22px;
+    padding-top: 18px;
+    border-top: 1px solid #e2e8f0;
+  }
+
+  body.page-dashboard .claim-card.claim-workspace .submit-btn {
+    width: auto;
+    min-width: 172px;
+    min-height: 44px;
+    padding: 10px 18px;
+    color: #ffffff;
+    background: #002395;
+    border-radius: 7px;
+    box-shadow: none;
+    font-size: 14px;
+    transition: background 0.16s ease, box-shadow 0.16s ease;
+  }
+
+  body.page-dashboard .claim-workspace .submit-btn::before {
+    content: none;
+  }
+
+  body.page-dashboard .claim-card.claim-workspace .submit-btn:hover:not(:disabled) {
+    transform: none;
+    background: #001a70;
+    box-shadow: 0 4px 10px rgba(0, 35, 149, 0.2);
+  }
+
+  body.page-dashboard .claim-card.claim-workspace .submit-btn.is-disabled,
+  body.page-dashboard .claim-card.claim-workspace .submit-btn:disabled {
+    color: #64748b;
+    background: #e2e8f0;
+    box-shadow: none;
+    transform: none;
+  }
+
+  body.page-dashboard .claim-card.claim-workspace .form-select.loading,
+  body.page-dashboard .claim-card.claim-workspace .form-input.loading {
+    background: #f8fafc;
+    animation: none;
+  }
+
+  @media (max-width: 768px) {
+    body.page-dashboard .claim-card.claim-workspace {
+      padding: 18px;
+    }
+
+    body.page-dashboard .claim-form-grid {
+      grid-template-columns: minmax(0, 1fr);
+      gap: 16px;
+    }
+
+    body.page-dashboard .claim-card.claim-workspace .claim-proof-field {
+      grid-column: auto;
+    }
+
+    body.page-dashboard .claim-card.claim-workspace .submit-btn {
+      width: 100%;
+    }
+  }
+
+  body.page-dashboard .stars-summary-card {
+    background: linear-gradient(135deg, #0f172a 0%, #1e293b 100%);
+    padding: 32px;
+    border-radius: 20px;
+    box-shadow: 
+      0 8px 32px rgba(15, 23, 42, 0.4),
+      0 0 0 1px rgba(148, 163, 184, 0.2) inset;
+    position: relative;
+    overflow: hidden;
+    transition: all 0.4s cubic-bezier(0.4, 0, 0.2, 1);
+  }
+</style>

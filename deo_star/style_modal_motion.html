@@ -1,0 +1,59 @@
+<style>
+/* ===================================
+   UNIFIED MODAL MOTION
+   =================================== */
+.modal.fade,
+.modal-backdrop.fade {
+  transition: opacity 140ms ease-out !important;
+}
+
+.modal.fade .modal-dialog,
+.modal.fade.show .modal-dialog {
+  animation: none !important;
+  margin-right: auto !important;
+  margin-left: auto !important;
+  transform: none !important;
+  transition: none !important;
+}
+
+.modal.fade .modal-content {
+  animation: none !important;
+}
+
+body.page-dashboard .modal.fade.show {
+  display: block !important;
+}
+
+body.page-dashboard #gamesGuideModal.modal.fade.show,
+body.page-dashboard #releaseNotesModal.modal.fade.show,
+body.page-dashboard #supportModal.modal.fade.show {
+  display: block !important;
+}
+
+body.page-dashboard .profile-avatar-settings-modal.fade .modal-dialog {
+  opacity: 0;
+  transform: translateY(10px) scale(0.985) !important;
+  transition:
+    opacity 140ms ease-out,
+    transform 140ms cubic-bezier(0.2, 0.8, 0.2, 1) !important;
+}
+
+body.page-dashboard .profile-avatar-settings-modal.fade.show .modal-dialog {
+  opacity: 1;
+  transform: translateY(0) scale(1) !important;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .modal.fade,
+  .modal-backdrop.fade {
+    transition: none !important;
+  }
+
+  body.page-dashboard .profile-avatar-settings-modal.fade .modal-dialog,
+  body.page-dashboard .profile-avatar-settings-modal.fade.show .modal-dialog {
+    opacity: 1;
+    transform: none !important;
+    transition: none !important;
+  }
+}
+</style>

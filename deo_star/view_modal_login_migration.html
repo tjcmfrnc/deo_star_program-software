@@ -1,0 +1,80 @@
+<div
+  class="modal fade login-migration-modal"
+  id="loginMigrationModal"
+  tabindex="-1"
+  aria-labelledby="loginMigrationTitle"
+  aria-describedby="loginMigrationDescription"
+  aria-hidden="true"
+>
+  <div class="modal-dialog modal-dialog-centered">
+    <div class="modal-content">
+      <div class="modal-header">
+        <div class="login-migration-stars" aria-hidden="true">
+          <i class="fa-solid fa-star"></i>
+          <i class="fa-solid fa-star"></i>
+          <i class="fa-solid fa-star"></i>
+        </div>
+        <div class="login-migration-heading">
+          <span class="login-migration-icon" aria-hidden="true">
+            <i class="fa-brands fa-microsoft"></i>
+          </span>
+          <div>
+            <span class="login-migration-eyebrow">Account migration</span>
+            <h2 id="loginMigrationTitle">Sign in with your Microsoft 365 email</h2>
+          </div>
+        </div>
+        <button type="button" class="btn-close btn-close-white" data-bs-dismiss="modal" aria-label="Close"></button>
+      </div>
+
+      <div class="modal-body">
+        <p class="login-migration-intro" id="loginMigrationDescription">
+          XS-DEO Stars accounts are being aligned with the Microsoft 365 migration. Follow these steps before signing in.
+        </p>
+
+        <ol class="login-migration-steps">
+          <li>
+            <span class="login-migration-step-number">1</span>
+            <div>
+              <strong>Use your Microsoft 365 email</strong>
+              <span>Enter your company MS365 email address on the sign-in screen.</span>
+            </div>
+          </li>
+          <li>
+            <span class="login-migration-step-number">2</span>
+            <div>
+              <strong>Request a password reset</strong>
+              <span>Enter your email, then select <b>Forgot your password?</b></span>
+            </div>
+          </li>
+          <li>
+            <span class="login-migration-step-number">3</span>
+            <div>
+              <strong>Check your Inbox and Junk Email</strong>
+              <span>Open the password-reset message and follow its secure link.</span>
+            </div>
+          </li>
+          <li>
+            <span class="login-migration-step-number">4</span>
+            <div>
+              <strong>Set your password and sign in</strong>
+              <span>Return to XS-DEO Stars and use your MS365 email with the new password.</span>
+            </div>
+          </li>
+        </ol>
+
+        <div class="login-migration-alert" role="note">
+          <i class="fa-solid fa-envelope-circle-check" aria-hidden="true"></i>
+          <span>The reset message may be delivered to <strong>Junk Email</strong> upon requesting a password reset.</span>
+        </div>
+      </div>
+
+      <div class="modal-footer">
+        <button type="button" class="btn btn-light login-migration-dismiss" data-bs-dismiss="modal">Got it</button>
+        <button type="button" class="btn btn-primary login-migration-reset" id="loginMigrationResetBtn">
+          <i class="fa-solid fa-key" aria-hidden="true"></i>
+          Reset password
+        </button>
+      </div>
+    </div>
+  </div>
+</div>

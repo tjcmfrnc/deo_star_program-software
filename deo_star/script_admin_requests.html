@@ -1,0 +1,268 @@
+<script>
+function wireAdminSubtabSilentRefreshOnce() {
+  if (window.__adminSubtabWired) return;
+  window.__adminSubtabWired = true;
+
+  document.addEventListener('shown.bs.tab', (e) => {
+    const target = e.target; // the newly activated tab button
+    const bsTarget = target && target.getAttribute && target.getAttribute('data-bs-target');
+
+    if (!bsTarget) return;
+
+    // Adjust these selectors to match your real tab pane IDs
+    if (bsTarget.includes('admin-users') || bsTarget.includes('admin-directory')) {
+      reloadAdminDirectoryFromServer({ overlay: false, toast: false, force: false });
+    }
+
+    if (bsTarget.includes('admin-catalog')) {
+      refreshAdminCatalog({ overlay: false, toast: false, force: false });
+    }
+
+    if (bsTarget.includes('admin-approvals')) {
+      loadAdminApprovals(window.__adminApprovalsPage || 1, { overlay: false, toast: false, force: false });
+    }
+  });
+}
+
+function wireAdminRequestsEventsOnce() {
+  if (__adminRequestsWired) return;
+  __adminRequestsWired = true;
+
+  const searchEl   = document.getElementById('adminRequestsSearchInput');
+  const refreshEl  = document.getElementById('adminRequestsRefreshBtn');
+  const syncBtn    = document.getElementById('btnSyncXSDEO');
+  const syncAllBtn = document.getElementById('btnSyncXSDEOAll');
+
+  if (searchEl && !searchEl.__wired) {
+    searchEl.__wired = true;
+    let timer = null;
+    searchEl.addEventListener('input', () => {
+      if (timer) clearTimeout(timer);
+      timer = setTimeout(() => {
+        window.__adminRequestsPage = 1;
+        renderAdminRequestsTable();
+      }, 250); // debounce
+    });
+  }
+
+  if (refreshEl && !refreshEl.__wired) {
+    refreshEl.__wired = true;
+    refreshEl.addEventListener('click', () => {
+      refreshAdminRequests();
+    });
+  }
+
+  // "Sync Selected Queue"
+  if (syncBtn && !syncBtn.__wired) {
+    syncBtn.__wired = true;
+    syncBtn.addEventListener('click', () => {
+      handleSyncXSDEOSelected();
+    });
+  }
+
+  // "Sync All Queues"
+  if (syncAllBtn && !syncAllBtn.__wired) {
+    syncAllBtn.__wired = true;
+    syncAllBtn.addEventListener('click', () => {
+      handleSyncXSDEOAll();
+    });
+  }
+}
+
+async function hydrateAdminPanelSilent_(opts = {}) {
+  const force = !!opts.force;
+
+  // Avoid re-render churn while the user is editing something
+  if (anyModalOpen_()) return;
+
+  const tasks = [];
+
+  if (force || !adminIsFresh_('directory')) {
+    tasks.push(reloadAdminDirectoryFromServer({ overlay: false, toast: false, force: true }));
+  }
+
+  if (force || !adminIsFresh_('requests')) {
+    tasks.push(refreshAdminRequests({ overlay: false, toast: false, force: true }));
+  }
+
+  if (force || !adminIsFresh_('catalog')) {
+    tasks.push(refreshAdminCatalog({ overlay: false, toast: false, force: true }));
+  }
+
+  if (force || !adminIsFresh_('announcements')) {
+    tasks.push(refreshAdminAnnouncements({ overlay: false, toast: false, force: true }));
+  }
+
+  if (force || !adminIsFresh_('calendar')) {
+    tasks.push(refreshAdminCalendar({ overlay: false, toast: false, force: true }));
+  }
+
+  if (force || !adminIsFresh_('groups')) {
+    tasks.push(refreshAdminGroups_({ overlay: false, toast: false, force: true }));
+  }
+
+  if (force || !adminIsFresh_('approvals')) {
+    const page = window.__adminApprovalsPage || 1;
+    tasks.push(loadAdminApprovals(page, { overlay: false, toast: false, force: true }));
+  }
+
+  await Promise.allSettled(tasks);
+}
+
+async function refreshAdminRequests(opts = {}) {
+  const overlay = (opts.overlay !== false); // default true (because you call it from a button today)
+  const toast   = (opts.toast   !== false);
+  const force   = !!opts.force;
+
+  const section = document.getElementById('admin-requests'); // if present; ok if null
+  if (!force && section && !isVisible_(section)) return;
+
+  if (overlay) showOverlay(true);
+  try {
+    const raw = await gas('listAllRequests_raw');
+    setAdminRequestsData(raw);
+    adminMarkFetched_('requests');
+    if (toast) safeToast('Requests list refreshed.', 'success');
+    return raw;
+  } catch (err) {
+    console.error('[refreshAdminRequests]', err);
+    if (toast) safeToast('Failed to refresh requests: ' + (err.message || err), 'danger');
+    throw err;
+  } finally {
+    if (overlay) showOverlay(false);
+  }
+}
+
+function approvalsWantsGlobalPendingStat_(filter) {
+  const f = filter || {};
+  const type   = normalizeAllFilterValue(f.type);
+  const status = normalizeAllFilterValue(f.status);
+  const search = String(f.search || '').trim();
+  return !type && !status && !search;
+}
+
+async function fetchApprovalsTotalForStatus_(status, opts = {}) {
+  const ttlMs = Number(opts.ttlMs ?? (window.__adminPanelState?.ttlMs?.approvals ?? 8000));
+  const force = !!opts.force;
+  const search = String(opts.search || '').trim();
+
+  const res = await gasCached(
+    'api_listApprovals_secure',
+    { page: 1, pageSize: 1, search, status },
+    { ttlMs, force }
+  );
+
+  if (!res || res.ok === false) {
+    throw new Error((res && res.error && res.error.message) || 'Failed to fetch approvals count');
+  }
+
+  return Number(extractApprovalsPageInfo_(res).total || 0);
+}
+
+async function refreshAdminPendingStatAll_(opts = {}) {
+  window.ADMIN_APPROVALS_FILTER = window.ADMIN_APPROVALS_FILTER || {};
+  const f = window.ADMIN_APPROVALS_FILTER;
+
+  const ttlMs = Number(window.__adminPanelState?.ttlMs?.approvals ?? 8000);
+  const force = !!opts.force;
+
+  const typeUpper = String(normalizeAllFilterValue(f.type) || '').trim().toUpperCase(); // '' | 'REDEEM' | 'STARS'
+  const cacheKey  = `approvals_pending_v2|${typeUpper || 'ALL'}`;
+
+  const el = document.getElementById('adminStatPending');
+  if (!el) return null;
+
+  const now   = Date.now();
+  const cache = window.__adminApprovalsStatsCache;
+
+  // Use cached value if fresh
+  if (!force && cache.key === cacheKey && cache.pending != null && (now - cache.at) < ttlMs) {
+    el.textContent = String(cache.pending);
+    return cache.pending;
+  }
+
+  // UI hint
+  el.textContent = '…';
+
+  try {
+    if (!typeUpper) {
+      const [pending, submitted] = await Promise.all([
+        fetchApprovalsTotalForStatus_('Pending',   { ttlMs, force, search: '' }).catch(() => 0),
+        fetchApprovalsTotalForStatus_('Submitted', { ttlMs, force, search: '' }).catch(() => 0),
+      ]);
+
+      const totalPending = Number(pending || 0) + Number(submitted || 0);
+
+      cache.key = cacheKey;
+      cache.at = Date.now();
+      cache.pending = totalPending;
+
+      el.textContent = String(totalPending);
+      return totalPending;
+    }
+
+    const pageSize = Math.max(200, Number(window.__ADMIN_APPROVALS_BULK_FETCH || 800));
+    const MAX_PAGES = 60; // safety cap
+
+    const fetchAllPagesForStatus = async (status) => {
+      const all = [];
+      let page = 1;
+      let expectedTotal = null;
+
+      while (page <= MAX_PAGES) {
+        const res = await gasCached(
+          'api_listApprovals_secure',
+          { page, pageSize, search: '', status },
+          { ttlMs, force }
+        );
+
+        if (!res || res.ok === false) {
+          throw new Error((res && res.error && res.error.message) || 'Failed to fetch approvals for stat');
+        }
+
+        const info = extractApprovalsPageInfo_(res);
+        const items = Array.isArray(info.items) ? info.items : [];
+
+        if (page === 1) {
+          const t = Number(info.total);
+          expectedTotal = Number.isFinite(t) ? t : null;
+        }
+
+        all.push(...items);
+
+        // Stop conditions:
+        if (expectedTotal != null && all.length >= expectedTotal) break;
+        if (items.length < pageSize) break; // no more pages
+        if (!items.length) break;
+
+        page++;
+      }
+
+      return all;
+    };
+
+    const [pendingRows, submittedRows] = await Promise.all([
+      fetchAllPagesForStatus('Pending').catch(() => []),
+      fetchAllPagesForStatus('Submitted').catch(() => []),
+    ]);
+
+    const combined = [...pendingRows, ...submittedRows];
+
+    const filtered = approvalsApplyTypeAndSearch_(combined, { type: typeUpper, search: '' });
+    const totalPending = filtered.length;
+
+    cache.key = cacheKey;
+    cache.at = Date.now();
+    cache.pending = totalPending;
+
+    el.textContent = String(totalPending);
+    return totalPending;
+
+  } catch (err) {
+    console.warn('[refreshAdminPendingStatAll_]', err);
+    // If something fails, keep whatever was already there; fall back to 0.
+    el.textContent = '0';
+    return 0;
+  }
+}
+</script>

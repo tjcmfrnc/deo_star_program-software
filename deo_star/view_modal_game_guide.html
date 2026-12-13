@@ -1,0 +1,183 @@
+  <!-- Galaxy Signal Relay: Player Guide -->
+  <div
+    class="modal fade games-guide-modal"
+    id="gamesGuideModal"
+    tabindex="-1"
+    aria-labelledby="gamesGuideTitle"
+    aria-hidden="true"
+  >
+    <div class="modal-dialog modal-dialog-centered modal-dialog-scrollable modal-lg">
+      <div class="modal-content">
+        <div class="modal-header games-guide-modal-header">
+          <div class="games-guide-heading">
+            <span class="games-guide-heading-icon" aria-hidden="true">
+              <i class="fa-solid fa-satellite-dish"></i>
+            </span>
+            <div>
+              <span class="games-guide-eyebrow">Player Handbook</span>
+              <h2 class="modal-title" id="gamesGuideTitle">Galaxy Signal Relay</h2>
+              <p>Coordinate your group across each playable day and complete the weekly finale.</p>
+            </div>
+          </div>
+          <button type="button" class="btn-close btn-close-white" data-bs-dismiss="modal" aria-label="Close"></button>
+        </div>
+
+        <div class="modal-body games-guide-body">
+          <div class="games-guide-summary" aria-label="Game overview">
+            <div>
+              <i class="fa-regular fa-clock" aria-hidden="true"></i>
+              <span><strong>10 minutes</strong> per daily session</span>
+            </div>
+            <div>
+              <i class="fa-solid fa-tower-broadcast" aria-hidden="true"></i>
+              <span><strong>4 signals</strong> in the group code</span>
+            </div>
+            <div>
+              <i class="fa-solid fa-chart-line" aria-hidden="true"></i>
+              <span><strong>30 MP</strong> maximum each day</span>
+            </div>
+            <div>
+              <i class="fa-solid fa-star" aria-hidden="true"></i>
+              <span><strong id="gamesGuideRewardStars">+6 Stars</strong> for eligible winners</span>
+            </div>
+          </div>
+
+          <section class="games-guide-section" aria-labelledby="gamesGuideDailyHeading">
+            <div class="games-guide-section-heading">
+              <span>01</span>
+              <div>
+                <h3 id="gamesGuideDailyHeading">Complete the daily relay</h3>
+                <p>Each member receives part of the same four-signal team puzzle.</p>
+              </div>
+            </div>
+            <ol class="games-guide-flow">
+              <li>
+                <span class="games-guide-step-number">1</span>
+                <div><strong>Start your session</strong><p>Your personal 10-minute timer begins immediately and cannot be restarted that day.</p></div>
+              </li>
+              <li>
+                <span class="games-guide-step-number">2</span>
+                <div><strong>Solve your assigned signals</strong><p>Choose one answer for every puzzle assigned to you.</p></div>
+              </li>
+              <li>
+                <span class="games-guide-step-number">3</span>
+                <div><strong>Coordinate with your group</strong><p>Share observations before transmitting. More than one member may cover the same signal.</p></div>
+              </li>
+              <li>
+                <span class="games-guide-step-number">4</span>
+                <div><strong>Transmit once</strong><p>Your submitted choices join the group result and cannot be changed.</p></div>
+              </li>
+            </ol>
+            <div class="games-guide-rule">
+              <i class="fa-solid fa-scale-balanced" aria-hidden="true"></i>
+              <p><strong>Group consensus:</strong> the most-selected option becomes the answer for each signal. If votes tie, the option submitted first wins the tie.</p>
+            </div>
+            <div class="games-guide-list-heading">
+              <i class="fa-solid fa-people-group" aria-hidden="true"></i>
+              <h4>Group participation and rewards</h4>
+            </div>
+            <ul class="games-guide-rules-list games-guide-participation-list" aria-label="Group participation and reward rules">
+              <li><i class="fa-solid fa-repeat" aria-hidden="true"></i><span>The four signals are distributed repeatedly across the roster.</span></li>
+              <li><i class="fa-solid fa-tower-broadcast" aria-hidden="true"></i><span>At least <strong>one correctly assigned member per signal</strong> must submit, so theoretically four members can complete the daily code.</span></li>
+              <li><i class="fa-solid fa-chart-line" aria-hidden="true"></i><span>More participation increases the team's Mission Points. All 15 participating earns the full <strong>10 participation MP</strong>.</span></li>
+              <li><i class="fa-solid fa-star" aria-hidden="true"></i><span>If the group wins, only members who participated on <strong>at least 3 playable days, including the finale</strong>, receive the <strong>+6 Stars</strong>.</span></li>
+            </ul>
+          </section>
+
+          <section class="games-guide-section" aria-labelledby="gamesGuideCategoriesHeading">
+            <div class="games-guide-section-heading">
+              <span>02</span>
+              <div>
+                <h3 id="gamesGuideCategoriesHeading">Take on a new category each day</h3>
+                <p>The puzzle changes with the weekday, while every answer is still checked and scored automatically.</p>
+              </div>
+            </div>
+            <div class="games-guide-categories" aria-label="Weekly puzzle category schedule">
+              <div><i class="fa-solid fa-arrow-trend-up" aria-hidden="true"></i><span><strong>Monday</strong>Number Patterns</span></div>
+              <div><i class="fa-solid fa-font" aria-hidden="true"></i><span><strong>Tuesday</strong>Word Connections</span></div>
+              <div><i class="fa-solid fa-list-ol" aria-hidden="true"></i><span><strong>Wednesday</strong>Logic &amp; Ordering</span></div>
+              <div><i class="fa-solid fa-key" aria-hidden="true"></i><span><strong>Thursday</strong>Ciphers</span></div>
+              <div class="is-finale"><i class="fa-solid fa-layer-group" aria-hidden="true"></i><span><strong>Finale</strong>One of each category</span></div>
+            </div>
+            <div class="games-guide-rule is-rotation" id="gamesGuideRotationNote" hidden>
+              <i class="fa-solid fa-calendar-day" aria-hidden="true"></i>
+              <p>This category rotation starts with the game week of <strong id="gamesGuideRotationDate">Aug 10, 2026</strong>. The current week keeps its original questions so submitted answers remain valid.</p>
+            </div>
+          </section>
+
+          <section class="games-guide-section" aria-labelledby="gamesGuideScoringHeading">
+            <div class="games-guide-section-heading">
+              <span>03</span>
+              <div>
+                <h3 id="gamesGuideScoringHeading">Build Mission Points</h3>
+                <p>Daily Mission Points accumulate into your group's weekly score.</p>
+              </div>
+            </div>
+            <div class="table-responsive">
+              <table class="games-guide-score-table">
+                <thead>
+                  <tr><th scope="col">Scoring source</th><th scope="col">Calculation</th><th scope="col">Maximum</th></tr>
+                </thead>
+                <tbody>
+                  <tr><td>Correct signals</td><td>5 MP for each correct group signal</td><td>20 MP</td></tr>
+                  <tr><td>Participation</td><td>Up to 10 MP based on the share of the roster that submits; the full roster earns the maximum</td><td>10 MP</td></tr>
+                </tbody>
+                <tfoot>
+                  <tr><th scope="row" colspan="2">Maximum daily score</th><td>30 MP</td></tr>
+                </tfoot>
+              </table>
+            </div>
+            <div class="games-guide-rule is-mp">
+              <i class="fa-solid fa-circle-info" aria-hidden="true"></i>
+              <p><strong>MP means Mission Points.</strong> MP determines the group ranking and is separate from the Stars balance on your profile.</p>
+            </div>
+          </section>
+
+          <section class="games-guide-section" aria-labelledby="gamesGuideFinaleHeading">
+            <div class="games-guide-section-heading">
+              <span>04</span>
+              <div>
+                <h3 id="gamesGuideFinaleHeading">Win the weekly finale</h3>
+                <p>Friday is the mixed-category finale when operational. Otherwise, the last playable date, currently <strong id="gamesGuideFinaleDate">the final playable day</strong>, becomes the finale.</p>
+              </div>
+            </div>
+            <ul class="games-guide-rules-list">
+              <li><i class="fa-solid fa-circle-check" aria-hidden="true"></i><span>Your group must complete the finale with the correct four-signal code to qualify.</span></li>
+              <li><i class="fa-solid fa-ranking-star" aria-hidden="true"></i><span>Among qualified groups, the highest total weekly MP wins.</span></li>
+              <li><i class="fa-solid fa-stopwatch" aria-hidden="true"></i><span>If weekly MP is tied, the group that first completed the correct finale code ranks higher.</span></li>
+              <li><i class="fa-solid fa-bullhorn" aria-hidden="true"></i><span>The result is posted to the Winners Wall after the game week closes.</span></li>
+            </ul>
+          </section>
+
+          <section class="games-guide-section" aria-labelledby="gamesGuideRewardHeading">
+            <div class="games-guide-section-heading">
+              <span>05</span>
+              <div>
+                <h3 id="gamesGuideRewardHeading">Qualify for the Stars reward</h3>
+                <p>Winning the group competition and receiving the personal reward are evaluated separately.</p>
+              </div>
+            </div>
+            <div class="games-guide-eligibility">
+              <i class="fa-solid fa-user-check" aria-hidden="true"></i>
+              <p><strong>Stars are not awarded automatically to the entire winning roster.</strong> To receive <strong id="gamesGuideRewardStarsCopy">+6 Stars</strong>, each member must submit on <strong id="gamesGuideRequiredDays">3 playable days</strong>, including the finale. In a shortened week, the requirement automatically drops to the number of playable days, up to three.</p>
+            </div>
+          </section>
+
+          <section class="games-guide-section is-calendar" aria-labelledby="gamesGuideCalendarHeading">
+            <div class="games-guide-section-heading">
+              <span>06</span>
+              <div>
+                <h3 id="gamesGuideCalendarHeading">Follow the company calendar</h3>
+                <p>Dates where daily login is paused, including normal weekends, holidays, closures, and configured truces, are skipped. They do not offer a mission or increase the participation requirement.</p>
+              </div>
+            </div>
+          </section>
+        </div>
+
+        <div class="modal-footer games-guide-footer">
+          <span><i class="fa-solid fa-people-group" aria-hidden="true"></i> Group assignments are managed by an administrator.</span>
+          <button type="button" class="btn btn-primary" data-bs-dismiss="modal">Got it</button>
+        </div>
+      </div>
+    </div>
+  </div>

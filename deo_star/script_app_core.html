@@ -1,0 +1,786 @@
+<script>
+window.__perf = window.__perf || {
+  enabled: true,
+  sampleRate: 1,
+  maxEntries: 500,
+  seq: 0,
+  calls: [],
+  byFn: Object.create(null),
+  logToConsole: true
+};
+
+
+
+window.perfFmtClock = function (ts) {
+  let t;
+  if (ts instanceof Date) t = ts.getTime();
+  else t = Number(ts);
+
+  if (!Number.isFinite(t)) {
+    //parsing string dates
+    const d2 = new Date(String(ts || ''));
+    t = Number.isFinite(+d2) ? +d2 : Date.now();
+  }
+
+  const d = new Date(t);
+  const hh = String(d.getHours()).padStart(2, '0');
+  const mm = String(d.getMinutes()).padStart(2, '0');
+  const ss = String(d.getSeconds()).padStart(2, '0');
+  const ms = String(d.getMilliseconds()).padStart(3, '0');
+  return `${hh}:${mm}:${ss}.${ms}`;
+};
+
+window.perfPrintLast = function (n = 20) {
+  const p = window.__perf;
+  if (!p) return;
+
+  console.table(p.calls.slice(-n).map(r => ({
+    id: r.id,
+    fn: r.fn,
+    ok: r.ok,
+    ms: Math.round(r.ms),
+    serverMs: (typeof r.serverMs === 'number') ? Math.round(r.serverMs) : '',
+    at: window.perfFmtClock(r.at)   
+  })));
+};
+
+function isDateLike_(v) {
+  if (v instanceof Date) return !isNaN(+v);
+  if (typeof v === 'number') return Number.isFinite(v);
+  if (typeof v === 'string') {
+    if (!/[0-9]/.test(v) || !/[-/:T ]/.test(v)) return false;
+    const d = new Date(v);
+    return !isNaN(+d);
+  }
+  return false;
+}
+
+function fmtDateTimeShort(v) {
+  if (!v) return '—';
+  const d = (v instanceof Date) ? v : new Date(v);
+  if (isNaN(+d)) return String(v);
+
+  return d.toLocaleString('en-US', {
+    month: 'short',
+    day: '2-digit',
+    year: 'numeric',
+    hour: '2-digit',
+    minute: '2-digit',
+    second: '2-digit'
+  });
+}
+
+function fmtLedgerTimeStamp(v) {
+  if (!v) return '';
+  if (isDateLike_(v)) return fmtDateTimeShort(v);
+  return String(v);
+}
+
+function perf_shouldSample_() {
+  const p = window.__perf;
+  if (!p || !p.enabled) return false;
+  if (p.sampleRate >= 1) return true;
+  if (p.sampleRate <= 0) return false;
+  return Math.random() < p.sampleRate;
+}
+
+window.__adminApprovalsStatsCache = window.__adminApprovalsStatsCache || {
+  key: '',
+  at: 0,
+  pending: null
+};
+
+function perf_record_(rec) {
+  const p = window.__perf;
+  if (!p || !p.enabled) return;
+
+  // normalize "at" so it’s always ms since epoch
+  if (!Number.isFinite(Number(rec.at))) rec.at = Date.now();
+
+  // ring buffer
+  p.calls.push(rec);
+  if (p.calls.length > p.maxEntries) p.calls.shift();
+
+  // aggregate by function
+  const agg = p.byFn[rec.fn] || (p.byFn[rec.fn] = {
+    count: 0, ok: 0, fail: 0,
+    totalMs: 0, maxMs: 0
+  });
+
+  agg.count++;
+  if (rec.ok) agg.ok++; else agg.fail++;
+  agg.totalMs += rec.ms;
+  if (rec.ms > agg.maxMs) agg.maxMs = rec.ms;
+
+  if (p.logToConsole) {
+    const serverMs = (typeof rec.serverMs === 'number') ? rec.serverMs : null;
+    const netMs = (serverMs != null) ? Math.max(0, rec.ms - serverMs) : null;
+
+     console.log(
+      `[PERF] ${rec.fn} ${rec.ok ? 'OK' : 'FAIL'} ${rec.ms.toFixed(0)}ms` +
+      (serverMs != null ? ` (server ${serverMs}ms, net ${netMs.toFixed(0)}ms)` : '')
+    );
+  }
+}
+
+window.perfReset = window.perfReset || function () {
+  if (!window.__perf) return;
+  window.__perf.calls = [];
+  window.__perf.byFn = Object.create(null);
+  window.__perf.seq = 0;
+};
+
+window.perfPrintLast = window.perfPrintLast || function (n = 20) {
+  const p = window.__perf;
+  if (!p) return;
+  console.table(p.calls.slice(-n).map(r => ({
+    id: r.id, fn: r.fn, ok: r.ok, ms: Math.round(r.ms),
+    serverMs: (typeof r.serverMs === 'number') ? Math.round(r.serverMs) : '',
+    at: new Date(r.at).toLocaleTimeString()
+  })));
+};
+
+window.perfPrintSummary = window.perfPrintSummary || function () {
+  const p = window.__perf;
+  if (!p) return;
+
+  const rows = Object.keys(p.byFn).map(fn => {
+    const a = p.byFn[fn];
+    const avg = a.count ? (a.totalMs / a.count) : 0;
+    return {
+      fn,
+      count: a.count,
+      ok: a.ok,
+      fail: a.fail,
+      avgMs: Math.round(avg),
+      maxMs: Math.round(a.maxMs)
+    };
+  }).sort((x, y) => y.avgMs - x.avgMs);
+
+  console.table(rows);
+};
+
+window.__adminPanelState = window.__adminPanelState || {
+  loaded: false,
+  initPromise: null,
+  lastFetchAt: {
+    directory: 0,
+    requests:  0,
+    catalog:   0,
+    approvals: 0,
+    announcements: 0,
+    calendar: 0,
+    groups: 0
+  },
+  ttlMs: {
+    directory: 15000,
+    requests:  15000,
+    catalog:   15000,
+    approvals: 8000,
+    announcements: 15000,
+    calendar: 15000,
+    groups: 15000
+  }
+};
+
+window.__publishedAnnouncements = window.__publishedAnnouncements || [];
+window.__adminAnnouncements = window.__adminAnnouncements || [];
+window.__adminAnnouncementsWired = window.__adminAnnouncementsWired || false;
+window.__adminAnnouncementModalInstance = window.__adminAnnouncementModalInstance || null;
+window.__adminCalendarItems = window.__adminCalendarItems || [];
+window.__adminCalendarWired = window.__adminCalendarWired || false;
+window.__adminCalendarModalInstance = window.__adminCalendarModalInstance || null;
+window.__adminGroupsBundle = window.__adminGroupsBundle || { groups: [], members: [] };
+window.__adminGroupsWired = window.__adminGroupsWired || false;
+window.__adminGroupModalInstance = window.__adminGroupModalInstance || null;
+window.__adminGroupMemberModalInstance = window.__adminGroupMemberModalInstance || null;
+window.__profileCalendarState = window.__profileCalendarState || {
+  year: 0,
+  month: 0,
+  data: null,
+  selectedDate: '',
+  loading: false,
+  wired: false
+};
+
+function adminMarkFetched_(key) {
+  window.__adminPanelState.lastFetchAt[key] = Date.now();
+}
+
+function adminIsFresh_(key) {
+  const s = window.__adminPanelState;
+  const last = Number(s.lastFetchAt[key] || 0);
+  const ttl  = Number(s.ttlMs[key] || 15000);
+  return (Date.now() - last) < ttl;
+}
+
+function anyModalOpen_() {
+  return !!document.querySelector('.modal.show');
+}
+
+function isVisible_(el) {
+  // offsetParent is null for display:none; good enough here
+  return !!(el && el.offsetParent !== null);
+}
+
+window.XSAuth = window.XSAuth || (function () {
+  const cfg = window.__FIREBASE_AUTH_CONFIG || {};
+  const state = {
+    idToken: '',
+    refreshToken: '',
+    expiresAt: 0,
+    user: null,
+    pending: [],
+    wired: false
+  };
+
+  function isConfigured() {
+    return !!(cfg && cfg.configured && cfg.apiKey && cfg.projectId);
+  }
+
+  function setError(message) {
+    const el = document.getElementById('authError');
+    if (!el) return;
+    const msg = String(message || '').trim();
+    el.textContent = msg;
+    el.classList.toggle('is-visible', !!msg);
+  }
+
+  function setNotice(message, type) {
+    const el = document.getElementById('authNotice');
+    if (!el) return;
+    const msg = String(message || '').trim();
+    el.textContent = msg;
+    el.classList.toggle('is-visible', !!msg);
+    el.classList.toggle('is-warning', String(type || '').toLowerCase() === 'warning');
+  }
+
+  function setBusy(busy) {
+    const btn = document.getElementById('authSubmitBtn');
+    const reset = document.getElementById('authResetBtn');
+    if (btn) {
+      btn.disabled = !!busy || !isConfigured();
+      btn.innerHTML = busy
+        ? '<span class="spinner-border spinner-border-sm me-2"></span>Signing in'
+        : '<i class="fa-solid fa-right-to-bracket"></i> Sign In';
+    }
+    if (reset) reset.disabled = !!busy || !isConfigured();
+  }
+
+  function updateConfigWarning() {
+    const warn = document.getElementById('authConfigWarning');
+    if (warn) warn.classList.toggle('is-visible', !isConfigured());
+    setBusy(false);
+  }
+
+  function authEndpoint(path) {
+    return 'https://identitytoolkit.googleapis.com/v1/' + path + '?key=' + encodeURIComponent(cfg.apiKey || '');
+  }
+
+  function tokenEndpoint() {
+    return 'https://securetoken.googleapis.com/v1/token?key=' + encodeURIComponent(cfg.apiKey || '');
+  }
+
+  function explainFirebaseError(code, intent) {
+    const c = String(code || '').toUpperCase();
+    if (c === 'EMAIL_NOT_FOUND') {
+      if (intent === 'passwordReset') return 'User does not exist for this email.';
+      return 'This email is not registered yet. Please check the email or contact an admin.';
+    }
+    if (c === 'INVALID_EMAIL') return 'Enter a valid email address.';
+    if (['INVALID_PASSWORD', 'INVALID_LOGIN_CREDENTIALS'].includes(c)) {
+      return 'Email or password is incorrect.';
+    }
+    if (c === 'USER_DISABLED') return 'This account is disabled.';
+    if (c === 'TOO_MANY_ATTEMPTS_TRY_LATER') return 'Too many attempts. Please wait and try again.';
+    if (c === 'OPERATION_NOT_ALLOWED') return 'Email/password sign-in is not enabled for this Firebase project.';
+    if (c === 'WEAK_PASSWORD') return 'Password does not meet the minimum strength requirements.';
+    return intent === 'passwordReset'
+      ? 'Unable to send reset email. Please try again.'
+      : 'Sign in failed. Please try again.';
+  }
+
+  async function postJson(path, payload, opts = {}) {
+    const resp = await fetch(authEndpoint(path), {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(payload || {})
+    });
+    const data = await resp.json().catch(() => ({}));
+    if (!resp.ok) {
+      const code = data && data.error && data.error.message;
+      throw new Error(explainFirebaseError(code, opts.intent || 'signIn'));
+    }
+    return data;
+  }
+
+  async function refreshIdToken() {
+    if (!state.refreshToken) throw new Error('Please sign in again.');
+
+    const resp = await fetch(tokenEndpoint(), {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
+      body: new URLSearchParams({
+        grant_type: 'refresh_token',
+        refresh_token: state.refreshToken
+      }).toString()
+    });
+    const data = await resp.json().catch(() => ({}));
+    if (!resp.ok || !data.id_token) {
+      // Treat an unrecoverable refresh exactly like an explicit logout so
+      // viewer-specific panels, pending mutations, and cached member data
+      // cannot leak into a later session.
+      signOut({ silent: true });
+      throw new Error('Your session expired. Please sign in again.');
+    }
+    state.idToken = data.id_token;
+    state.refreshToken = data.refresh_token || state.refreshToken;
+    state.expiresAt = Date.now() + (Math.max(60, Number(data.expires_in || 3600)) * 1000);
+    return state.idToken;
+  }
+
+  function clearState() {
+    state.idToken = '';
+    state.refreshToken = '';
+    state.expiresAt = 0;
+    state.user = null;
+  }
+
+  function resolvePending(token) {
+    const list = state.pending.splice(0);
+    list.forEach(p => p.resolve(token));
+  }
+
+  function rejectPending(err) {
+    const list = state.pending.splice(0);
+    list.forEach(p => p.reject(err));
+  }
+
+  function showLogin(message) {
+    wire();
+    updateConfigWarning();
+    setError(message || '');
+    setNotice('');
+
+    const modalEl = document.getElementById('authModal');
+    if (modalEl && window.bootstrap && bootstrap.Modal) {
+      bootstrap.Modal.getOrCreateInstance(modalEl, {
+        backdrop: 'static',
+        keyboard: false
+      }).show();
+    }
+
+    return new Promise((resolve, reject) => {
+      state.pending.push({ resolve, reject });
+    });
+  }
+
+  function hideLogin() {
+    const modalEl = document.getElementById('authModal');
+    if (modalEl && window.bootstrap && bootstrap.Modal) {
+      bootstrap.Modal.getOrCreateInstance(modalEl).hide();
+    }
+  }
+
+  async function signIn(email, password) {
+    if (!isConfigured()) {
+      throw new Error('Authentication is not configured yet.');
+    }
+    const data = await postJson('accounts:signInWithPassword', {
+      email: String(email || '').trim(),
+      password: String(password || ''),
+      returnSecureToken: true
+    });
+
+    state.idToken = data.idToken || '';
+    state.refreshToken = data.refreshToken || '';
+    state.expiresAt = Date.now() + (Math.max(60, Number(data.expiresIn || 3600)) * 1000);
+    state.user = {
+      uid: data.localId || '',
+      email: String(data.email || email || '').trim().toLowerCase(),
+      name: String(data.displayName || '').trim()
+    };
+
+    try {
+      localStorage.setItem('xsStarsAuthEmail', state.user.email);
+    } catch (e) {}
+
+    hideLogin();
+    resolvePending(state.idToken);
+    return state.user;
+  }
+
+  async function sendPasswordReset(email) {
+    if (!isConfigured()) throw new Error('Authentication is not configured yet.');
+    await postJson('accounts:sendOobCode', {
+      requestType: 'PASSWORD_RESET',
+      email: String(email || '').trim()
+    }, { intent: 'passwordReset' });
+    return true;
+  }
+
+  function isSignedIn() {
+    return !!(state.idToken && Date.now() < (state.expiresAt - 60000));
+  }
+
+  async function getIdToken() {
+    if (!state.idToken) return showLogin();
+    if (Date.now() >= (state.expiresAt - 120000)) {
+      return refreshIdToken();
+    }
+    return state.idToken;
+  }
+
+  function signOut(opts = {}) {
+    if (typeof stopOnlinePresence_ === 'function') stopOnlinePresence_({ clear: true });
+    if (typeof resetSnakeClientState_ === 'function') resetSnakeClientState_();
+    if (typeof window.resetAdminEngagementState_ === 'function') {
+      window.resetAdminEngagementState_();
+    }
+    clearState();
+    // Local session cleanup only. Saved weekly profile avatars live in the sheet
+    // and remain active until the user falls out of the current weekly top 3.
+    window.__starsProfileBundle = null;
+    window.__dashboardInitPromise = null;
+    if (window.__gasCache && typeof window.__gasCache.clear === 'function') window.__gasCache.clear();
+    if (!opts.silent && typeof safeToast === 'function') safeToast('Signed out.', 'success');
+    if (typeof showView === 'function') showView('landing');
+  }
+
+  function wire() {
+    if (state.wired) return;
+    state.wired = true;
+
+    const modalEl = document.getElementById('authModal');
+    const form = document.getElementById('authForm');
+    const emailEl = document.getElementById('authEmail');
+    const passEl = document.getElementById('authPassword');
+    const passToggle = document.getElementById('authPasswordToggle');
+    const resetBtn = document.getElementById('authResetBtn');
+    const signOutBtns = document.querySelectorAll('[data-auth-signout]');
+
+    try {
+      const remembered = localStorage.getItem('xsStarsAuthEmail');
+      if (emailEl && remembered) emailEl.value = remembered;
+    } catch (e) {}
+
+    if (form && !form.__authWired) {
+      form.__authWired = true;
+      form.addEventListener('submit', async function (e) {
+        e.preventDefault();
+        setError('');
+        setNotice('');
+        setBusy(true);
+        try {
+          const signedInUser = await signIn(emailEl ? emailEl.value : '', passEl ? passEl.value : '');
+          if (passEl) passEl.value = '';
+          if (typeof showView === 'function') showView('dashboard');
+          if (typeof showMemberUpdatesAfterSignIn === 'function') {
+            showMemberUpdatesAfterSignIn(signedInUser || {});
+          }
+        } catch (err) {
+          setError(err && err.message ? err.message : 'Sign in failed.');
+          rejectPending(err);
+        } finally {
+          setBusy(false);
+        }
+      });
+    }
+
+    if (resetBtn && !resetBtn.__authWired) {
+      resetBtn.__authWired = true;
+      resetBtn.addEventListener('click', async function () {
+        const email = emailEl ? String(emailEl.value || '').trim() : '';
+        if (!email) {
+          setError('Enter your email first.');
+          setNotice('');
+          return;
+        }
+        setError('');
+        setNotice('');
+        setBusy(true);
+        try {
+          await sendPasswordReset(email);
+          const msg = `Password reset details were sent to ${email}.`;
+          setNotice(msg, 'success');
+          safeToast(msg, 'success');
+        } catch (err) {
+          const msg = err && err.message ? err.message : 'Unable to send reset email.';
+          const type = /does not exist|not registered/i.test(msg) ? 'warning' : 'danger';
+          setError(msg);
+          setNotice('');
+          safeToast(msg, type);
+        } finally {
+          setBusy(false);
+        }
+      });
+    }
+
+    if (passToggle && passEl && !passToggle.__authWired) {
+      passToggle.__authWired = true;
+      passToggle.addEventListener('click', function () {
+        const showPassword = passEl.type === 'password';
+        passEl.type = showPassword ? 'text' : 'password';
+        const label = showPassword ? 'Hide password' : 'Show password';
+        passToggle.setAttribute('aria-label', label);
+        passToggle.setAttribute('title', label);
+        const icon = passToggle.querySelector('i');
+        if (icon) {
+          icon.classList.toggle('fa-eye', !showPassword);
+          icon.classList.toggle('fa-eye-slash', showPassword);
+        }
+        passEl.focus();
+      });
+    }
+
+    signOutBtns.forEach(function (btn) {
+      if (!btn || btn.__authWired) return;
+      btn.__authWired = true;
+      btn.addEventListener('click', function () {
+        signOut();
+      });
+    });
+
+    if (modalEl && !modalEl.__authHiddenWired) {
+      modalEl.__authHiddenWired = true;
+      modalEl.addEventListener('hidden.bs.modal', function () {
+        if (!state.idToken && state.pending.length) {
+          rejectPending(new Error('Sign in was closed.'));
+        }
+        setError('');
+        setNotice('');
+        setBusy(false);
+        if (passEl) passEl.type = 'password';
+        if (passToggle) {
+          passToggle.setAttribute('aria-label', 'Show password');
+          passToggle.setAttribute('title', 'Show password');
+          const icon = passToggle.querySelector('i');
+          if (icon) {
+            icon.classList.add('fa-eye');
+            icon.classList.remove('fa-eye-slash');
+          }
+        }
+      });
+    }
+
+    updateConfigWarning();
+  }
+
+  if (document.readyState === 'loading') {
+    document.addEventListener('DOMContentLoaded', wire);
+  } else {
+    wire();
+  }
+
+  return {
+    getIdToken,
+    isConfigured,
+    isSignedIn,
+    showLogin,
+    signIn,
+    signOut,
+    wire
+  };
+})();
+
+function gas(fn, args) {
+  const sampled = perf_shouldSample_();
+  const id = sampled ? (++window.__perf.seq) : null;
+  const t0 = sampled ? performance.now() : 0;
+
+  return new Promise(function (resolve, reject) {
+    Promise.resolve()
+      .then(function () {
+        if (!window.XSAuth) throw new Error('Authentication client is not loaded.');
+        return window.XSAuth.getIdToken();
+      })
+      .then(function (idToken) {
+        const runner = google.script.run
+          .withSuccessHandler(function (res) {
+            if (sampled) {
+              const serverMs =
+                res && res.meta && res.meta.perf && typeof res.meta.perf.serverMs === 'number'
+                  ? res.meta.perf.serverMs
+                  : undefined;
+
+              perf_record_({
+                id,
+                fn,
+                ok: true,
+                ms: performance.now() - t0,
+                serverMs,
+                at: Date.now()
+              });
+            }
+            resolve(res);
+          })
+          .withFailureHandler(function (err) {
+            const msg = err && err.message ? err.message : 'Script error';
+            if (/Authentication required|Sign in expired or invalid|verify your email|This email is not allowed|Authentication failed|not configured/i.test(msg) && window.XSAuth) {
+              window.XSAuth.signOut({ silent: true });
+              window.XSAuth.showLogin(msg);
+            }
+            if (sampled) {
+              perf_record_({
+                id,
+                fn,
+                ok: false,
+                ms: performance.now() - t0,
+                at: Date.now(),
+                error: msg
+              });
+            }
+            reject(new Error(msg));
+          });
+
+        runner.authCall(idToken, fn, args);
+      })
+      .catch(function (err) {
+        if (sampled) {
+          perf_record_({
+            id,
+            fn,
+            ok: false,
+            ms: performance.now() - t0,
+            at: Date.now(),
+            error: (err && err.message) ? err.message : String(err || '')
+          });
+        }
+        reject(new Error(err && err.message ? err.message : 'Authentication required.'));
+      });
+  });
+}
+
+
+window.__gasCache = window.__gasCache || new Map();
+window.__profileAvatarChangedAt = window.__profileAvatarChangedAt || 0;
+
+function stableStringify_(v) {
+  if (v === null || v === undefined) return String(v);
+  if (typeof v !== 'object') return JSON.stringify(v);
+  if (Array.isArray(v)) return '[' + v.map(stableStringify_).join(',') + ']';
+  const keys = Object.keys(v).sort();
+  return '{' + keys.map(k => JSON.stringify(k) + ':' + stableStringify_(v[k])).join(',') + '}';
+}
+
+function gasCacheKey_(fn, args) {
+  return fn + '|' + stableStringify_(args);
+}
+
+function invalidateGasCache_(fn, args) {
+  if (!window.__gasCache || typeof window.__gasCache.delete !== 'function') return;
+  window.__gasCache.delete(gasCacheKey_(fn, args));
+}
+
+function updateGasCache_(fn, args, value) {
+  if (!window.__gasCache || typeof window.__gasCache.set !== 'function') return;
+  window.__gasCache.set(gasCacheKey_(fn, args), { at: Date.now(), value });
+}
+
+
+function gasCached(fn, args, opts = {}) {
+  const ttlMs = Number(opts.ttlMs ?? 15000); // default 15s
+  const force = !!opts.force;
+
+  const key = gasCacheKey_(fn, args);
+  const now = Date.now();
+  const hit = window.__gasCache.get(key);
+
+  // Return in-flight promise
+  if (!force && hit && hit.promise) return hit.promise;
+
+  // Return fresh cached value
+  if (!force && hit && hit.value && (now - hit.at) < ttlMs) {
+    return Promise.resolve(hit.value);
+  }
+
+  const p = gas(fn, args).then(res => {
+    window.__gasCache.set(key, { at: Date.now(), value: res });
+    return res;
+  }).catch(err => {
+    window.__gasCache.delete(key);
+    throw err;
+  });
+
+  window.__gasCache.set(key, { at: now, promise: p });
+  return p;
+}
+
+window.__loadingCount   = window.__loadingCount   || 0;
+window.__overlayTimer   = window.__overlayTimer   || null;
+window.__overlayShownAt = window.__overlayShownAt || 0;
+
+
+function showOverlay(b) {
+  window.__loadingCount = Math.max(0, window.__loadingCount + (b ? 1 : -1));
+
+  const el = document.getElementById('overlay');
+  if (!el) return;
+
+  const busy = window.__loadingCount > 0;
+
+  if (busy) {
+    if (!window.__overlayTimer) {
+      window.__overlayTimer = setTimeout(() => {
+        el.classList.remove('d-none');
+        window.__overlayShownAt = performance.now();
+      }, 350);
+    }
+  } else {
+    if (window.__overlayTimer) {
+      clearTimeout(window.__overlayTimer);
+      window.__overlayTimer = null;
+    }
+
+    const hide = () => {
+      el.classList.add('d-none');
+      window.__overlayShownAt = 0;
+
+      if (window.Notification && typeof Notification._flushQueuedToasts === 'function') {
+        Notification._flushQueuedToasts();
+      }
+    };
+
+    if (window.__overlayShownAt) {
+      const elapsed = performance.now() - window.__overlayShownAt;
+      const MIN_MS = 250;
+      if (elapsed < MIN_MS) setTimeout(hide, MIN_MS - elapsed);
+      else hide();
+    } else {
+      hide();
+    }
+  }
+}
+
+window.__starsProfileBundle = null;
+window.__RED_PAGE_SIZE = 10;
+window.__redPage       = 1;
+
+window.__LEDGER_PAGE_SIZE = 10;
+window.__ledgerPage       = 1;
+
+window.__MYQ_PAGE_SIZE    = 10;
+window.__myqPage          = 1;
+window.__myqLoadSeq       = 0;
+window.__myqSearchTimer   = null;
+
+// Redeem (catalog) state
+window.__redeemCatalog = [];
+
+// Admin Catalog state (Admin tab)
+window.__adminCatalogItems  = window.__adminCatalogItems  || [];
+window.__adminCatalogWired  = window.__adminCatalogWired  || false;
+
+
+// Admin catalog modal instance
+window.__adminCatalogModalInstance = window.__adminCatalogModalInstance || null;
+window.__quickViewGate = window.__quickViewGate || { lastAt: 0, cooldownMs: 400 };
+
+// Admin directory / requests state
+window.__adminRequestsRows       = window.__adminRequestsRows       || [];
+window.__adminRequestsPage       = window.__adminRequestsPage       || 1;
+window.__ADMIN_REQUESTS_PAGE_SIZE= window.__ADMIN_REQUESTS_PAGE_SIZE|| 6;
+window.__adminDirectoryRows      = window.__adminDirectoryRows      || [];
+window.__adminDirectoryWired     = window.__adminDirectoryWired     || false;
+window.__adminRequestsWired      = window.__adminRequestsWired      || false;
+</script>

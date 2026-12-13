@@ -1,0 +1,1104 @@
+<script>
+window.__starsSnakeState = window.__starsSnakeState || {
+  data: null,
+  run: null,
+  game: null,
+  scene: null,
+  local: null,
+  turns: [],
+  pendingDirection: '',
+  running: false,
+  starting: false,
+  submitting: false,
+  pendingPayload: null,
+  enginePromise: null,
+  serverOffsetMs: 0,
+  nextMoveAt: 0,
+  wired: false,
+  adminBundle: null,
+  adminLoading: false,
+  adminSaving: false,
+  adminFetchedAt: 0,
+  adminWired: false,
+  recordSignature: '',
+  recordRevision: 0,
+  recordHydrated: false,
+  recordIds: [],
+  pendingRecordHearts: {},
+  recordHeartSeq: 0,
+  sessionEpoch: 0
+};
+
+const STARS_SNAKE_ENGINE_URL = 'https://cdn.jsdelivr.net/npm/phaser@3.90.0/dist/phaser.min.js';
+const STARS_SNAKE_BOARD_SIZE = 20;
+const STARS_SNAKE_INITIAL_LENGTH = 4;
+const STARS_SNAKE_POINTS_PER_FOOD = 10;
+const STARS_SNAKE_DIRECTIONS = {
+  U: { x: 0, y: -1, opposite: 'D' },
+  D: { x: 0, y: 1, opposite: 'U' },
+  L: { x: -1, y: 0, opposite: 'R' },
+  R: { x: 1, y: 0, opposite: 'L' }
+};
+
+function snakeHash_(value) {
+  const text = String(value || '');
+  let hash = 2166136261;
+  for (let index = 0; index < text.length; index++) {
+    hash ^= text.charCodeAt(index);
+    hash = Math.imul(hash, 16777619);
+  }
+  return hash >>> 0;
+}
+
+function snakePointKey_(point) {
+  return `${Number(point && point.x)},${Number(point && point.y)}`;
+}
+
+function snakeFoodFor_(seed, foodIndex, snake) {
+  const occupied = {};
+  (snake || []).forEach(point => { occupied[snakePointKey_(point)] = true; });
+  const available = [];
+  for (let y = 0; y < STARS_SNAKE_BOARD_SIZE; y++) {
+    for (let x = 0; x < STARS_SNAKE_BOARD_SIZE; x++) {
+      if (!occupied[`${x},${y}`]) available.push({ x, y });
+    }
+  }
+  if (!available.length) return null;
+  return available[snakeHash_(`${seed}|food|${Number(foodIndex || 0)}`) % available.length];
+}
+
+function snakeInitialState_(seed) {
+  const center = Math.floor(STARS_SNAKE_BOARD_SIZE / 2);
+  const snake = [];
+  for (let index = 0; index < STARS_SNAKE_INITIAL_LENGTH; index++) {
+    snake.push({ x: center - index, y: center });
+  }
+  return {
+    snake,
+    direction: 'R',
+    food: snakeFoodFor_(seed, 0, snake),
+    foodCount: 0,
+    score: 0,
+    step: 0,
+    collided: false,
+    won: false
+  };
+}
+
+function snakeSpeedMs_(foodCountValue) {
+  const foodCount = Math.max(0, Number(foodCountValue || 0));
+  return Math.max(70, 140 - Math.floor(foodCount / 5) * 8);
+}
+
+function snakeClockText_(milliseconds) {
+  const seconds = Math.max(0, Math.ceil(Number(milliseconds || 0) / 1000));
+  return `${String(Math.floor(seconds / 60)).padStart(2, '0')}:${String(seconds % 60).padStart(2, '0')}`;
+}
+
+function snakeSetText_(id, value) {
+  const el = document.getElementById(id);
+  if (el) el.textContent = String(value == null ? '' : value);
+}
+
+function snakeSetRunCopy_(kicker, status, message) {
+  snakeSetText_('snakeRunKicker', kicker);
+  snakeSetText_('snakeRunStatus', status);
+  snakeSetText_('snakeRunMessage', message);
+}
+
+function snakeUpdateHud_() {
+  const state = window.__starsSnakeState;
+  const local = state.local;
+  snakeSetText_('snakeScore', local ? local.score : 0);
+  snakeSetText_('snakeLength', local ? local.snake.length : STARS_SNAKE_INITIAL_LENGTH);
+  const expiresAt = state.run ? Date.parse(state.run.expiresAt || '') : 0;
+  const remaining = expiresAt
+    ? expiresAt - (Date.now() + Number(state.serverOffsetMs || 0))
+    : 5 * 60 * 1000;
+  snakeSetText_('snakeTime', snakeClockText_(remaining));
+}
+
+function snakeProfileAvatarHtml_(player) {
+  const fallback = initials(player && player.name, player && player.email);
+  const imageUrl = avatarImageUrlFromUser_(player || {});
+  if (!imageUrl) {
+    return `<span class="avatar-initials">${escapeHtml_(fallback)}</span>`;
+  }
+  return `<img src="${escapeAttr(imageUrl)}" alt="" data-snake-avatar-fallback="${escapeAttr(fallback)}">`;
+}
+
+function wireSnakeAvatarFallbacks_(root) {
+  if (!root) return;
+  root.querySelectorAll('img[data-snake-avatar-fallback]').forEach(image => {
+    const showFallback = () => {
+      if (!image.isConnected) return;
+      const fallback = document.createElement('span');
+      fallback.className = 'avatar-initials';
+      fallback.textContent = image.getAttribute('data-snake-avatar-fallback') || '\u2605';
+      image.replaceWith(fallback);
+    };
+    image.addEventListener('error', showFallback, { once: true });
+    if (image.complete && !image.naturalWidth) showFallback();
+  });
+}
+
+function snakeRecordRevisionValue_(value) {
+  const numeric = Number(value);
+  if (Number.isFinite(numeric) && numeric > 0) return numeric;
+  const parsed = Date.parse(String(value || ''));
+  return Number.isFinite(parsed) ? parsed : 0;
+}
+
+function snakeNormalizeRecordAchievement_(raw) {
+  raw = raw && typeof raw === 'object' ? raw : {};
+  const id = String(raw.id || raw.achievementId || '').trim();
+  if (!id) return null;
+  return {
+    id,
+    email: String(raw.email || '').trim().toLowerCase(),
+    name: String(raw.name || raw.email || 'DEO Stars member').trim(),
+    score: Math.max(0, Number(raw.score || 0)),
+    length: Math.max(STARS_SNAKE_INITIAL_LENGTH, Number(raw.length || STARS_SNAKE_INITIAL_LENGTH)),
+    previousScore: Math.max(0, Number(raw.previousScore || 0)),
+    unlockedAt: String(raw.unlockedAt || raw.achievedAt || '').trim(),
+    isCurrentRecord: raw.isCurrentRecord === true,
+    heartCount: Math.max(0, Math.floor(Number(raw.heartCount || 0))),
+    viewerHearted: raw.viewerHearted === true || raw.heartedByViewer === true,
+    group: raw.group || null,
+    profileImage: raw.profileImage || null,
+    picture: raw.picture || '',
+    avatarUrl: raw.avatarUrl || ''
+  };
+}
+
+function snakeMergeRecordAchievements_(incoming, current, state) {
+  const hasIncomingFeed = Array.isArray(incoming.recordAchievements);
+  const incomingRevision = snakeRecordRevisionValue_(incoming.recordRevision);
+  const currentRevision = Math.max(
+    Number(state.recordRevision || 0),
+    snakeRecordRevisionValue_(current && current.recordRevision)
+  );
+  const staleFeed = currentRevision > 0 && incomingRevision < currentRevision;
+
+  if ((staleFeed || !hasIncomingFeed) && current && Array.isArray(current.recordAchievements)) {
+    incoming.recordAchievements = current.recordAchievements;
+    incoming.recordAchievementCount = current.recordAchievementCount;
+    incoming.recordRevision = current.recordRevision;
+    state.recordRevision = currentRevision;
+    return incoming;
+  }
+
+  incoming.recordAchievements = (incoming.recordAchievements || [])
+    .map(snakeNormalizeRecordAchievement_)
+    .filter(Boolean)
+    .slice(0, 3);
+  state.recordRevision = Math.max(currentRevision, incomingRevision);
+  return incoming;
+}
+
+function snakeRecordDisplayState_(record) {
+  const state = window.__starsSnakeState;
+  const pending = state.pendingRecordHearts && state.pendingRecordHearts[record.id];
+  if (!pending) return Object.assign({}, record, { pending: false });
+  const serverHearted = record.viewerHearted === true;
+  const desired = pending.desired === true;
+  return Object.assign({}, record, {
+    pending: true,
+    viewerHearted: desired,
+    heartCount: Math.max(0, Number(record.heartCount || 0) + (desired ? 1 : 0) - (serverHearted ? 1 : 0))
+  });
+}
+
+function snakeRecordFeedSignature_(loaded, records) {
+  return JSON.stringify({
+    loaded: !!loaded,
+    records: records.map(record => ({
+      id: record.id,
+      name: record.name,
+      score: record.score,
+      length: record.length,
+      previousScore: record.previousScore,
+      unlockedAt: record.unlockedAt,
+      current: record.isCurrentRecord,
+      heartCount: record.heartCount,
+      viewerHearted: record.viewerHearted,
+      pending: record.pending,
+      group: record.group && (record.group.id || record.group.code || record.group.name) || '',
+      imageUrl: avatarImageUrlFromUser_(record)
+    }))
+  });
+}
+
+function snakeSetRecordAchievementStatus_(message) {
+  const status = document.getElementById('snakeRecordAchievementStatus');
+  if (status) status.textContent = String(message || '');
+}
+
+function renderSnakeRecordAchievementsError_() {
+  const state = window.__starsSnakeState;
+  const root = document.getElementById('snakeRecordAchievements');
+  const count = document.getElementById('snakeRecordAchievementCount');
+  if (!root) return;
+  state.recordSignature = '__load_error__';
+  state.recordHydrated = false;
+  state.recordIds = [];
+  root.setAttribute('aria-busy', 'false');
+  root.innerHTML = `
+    <div class="snake-record-empty is-error" role="listitem">
+      <i class="fa-solid fa-triangle-exclamation" aria-hidden="true"></i>
+      <span>Record moments are temporarily unavailable.</span>
+      <button type="button" class="snake-record-retry" data-snake-record-retry>
+        <i class="fa-solid fa-rotate-right" aria-hidden="true"></i>
+        Try again
+      </button>
+    </div>
+  `;
+  if (count) {
+    count.textContent = '--';
+    count.setAttribute('aria-label', 'Record achievements unavailable');
+  }
+  snakeSetRecordAchievementStatus_('Record moments could not be loaded.');
+}
+
+function renderSnakeRecordAchievements_(snake) {
+  const state = window.__starsSnakeState;
+  const root = document.getElementById('snakeRecordAchievements');
+  const count = document.getElementById('snakeRecordAchievementCount');
+  if (!root) return;
+
+  const loaded = !!(snake && typeof snake.enabled === 'boolean');
+  const records = (Array.isArray(snake && snake.recordAchievements) ? snake.recordAchievements : [])
+    .map(snakeNormalizeRecordAchievement_)
+    .filter(Boolean)
+    .slice(0, 3)
+    .map(snakeRecordDisplayState_);
+  const total = Math.max(records.length, Number(snake && snake.recordAchievementCount || 0));
+  if (count) {
+    count.textContent = `${total} total`;
+    count.setAttribute('aria-label', `${total} record achievement${total === 1 ? '' : 's'}`);
+  }
+  root.setAttribute('aria-busy', loaded ? 'false' : 'true');
+
+  const signature = snakeRecordFeedSignature_(loaded, records);
+  if (signature === state.recordSignature) return;
+
+  const focusedButton = document.activeElement && document.activeElement.closest
+    ? document.activeElement.closest('[data-snake-record-heart]')
+    : null;
+  const focusedId = focusedButton ? focusedButton.getAttribute('data-snake-record-heart') : '';
+  const previousIds = Array.isArray(state.recordIds) ? state.recordIds.slice() : [];
+
+  if (!loaded && !records.length) {
+    root.innerHTML = `
+      <div class="snake-record-empty is-loading" role="listitem">
+        <i class="fa-solid fa-spinner fa-spin" aria-hidden="true"></i>
+        <span>Loading record moments...</span>
+      </div>
+    `;
+  } else if (!records.length) {
+    root.innerHTML = `
+      <div class="snake-record-empty" role="listitem">
+        <i class="fa-solid fa-trophy" aria-hidden="true"></i>
+        <span>No all-time achievement yet. Set the first verified record.</span>
+      </div>
+    `;
+  } else {
+    root.innerHTML = records.map(record => {
+      const name = record.name || record.email || 'DEO Stars member';
+      const possessive = /s$/i.test(name) ? `${name}'` : `${name}'s`;
+      const groupHtml = record.group ? memberGroupBadgeHtml_(record.group, { compact: true }) : '';
+      const dateLabel = gameDateLabel_(record.unlockedAt, { short: true });
+      const meta = record.previousScore > 0
+        ? `Beat the previous ${record.previousScore.toLocaleString('en-US')}-point record · Length ${record.length}`
+        : `Set the first verified record · Length ${record.length}`;
+      const heartLabel = record.viewerHearted ? 'Hearted' : 'Heart';
+      const heartCountLabel = `${record.heartCount.toLocaleString('en-US')} heart${record.heartCount === 1 ? '' : 's'}`;
+      return `
+        <article class="snake-record-card${record.isCurrentRecord ? ' is-current' : ''}" role="listitem" data-achievement-id="${escapeAttr(record.id)}">
+          <div class="snake-record-card-head">
+            <span class="snake-record-badge"><i class="fa-solid fa-bolt" aria-hidden="true"></i>${record.isCurrentRecord ? 'Current record' : 'Record unlocked'}</span>
+            <time class="snake-record-date" datetime="${escapeAttr(record.unlockedAt)}">${escapeHtml_(dateLabel)}</time>
+          </div>
+          <div class="snake-record-member">
+            <span class="snake-record-avatar" aria-hidden="true">${snakeProfileAvatarHtml_(record)}</span>
+            <div class="snake-record-person">
+              <strong title="${escapeAttr(name)}">${escapeHtml_(name)}</strong>
+              ${groupHtml}
+            </div>
+          </div>
+          <div class="snake-record-score">
+            <span>All-time high</span>
+            <strong>${record.score.toLocaleString('en-US')}</strong>
+            <small>pts</small>
+          </div>
+          <p class="snake-record-meta">${escapeHtml_(meta)}</p>
+          <button type="button"
+                  class="snake-record-heart${record.viewerHearted ? ' is-hearted' : ''}"
+                  data-snake-record-heart="${escapeAttr(record.id)}"
+                  aria-label="${escapeAttr(`${record.viewerHearted ? 'Remove heart from' : 'Heart'} ${possessive} ${record.score}-point record. ${heartCountLabel}`)}"
+                  aria-pressed="${record.viewerHearted ? 'true' : 'false'}"
+                  aria-busy="${record.pending ? 'true' : 'false'}"
+                  aria-disabled="${record.pending ? 'true' : 'false'}">
+            <i class="${record.viewerHearted ? 'fa-solid' : 'fa-regular'} fa-heart" aria-hidden="true"></i>
+            <span>${heartLabel}</span>
+            <strong>${record.heartCount.toLocaleString('en-US')}</strong>
+          </button>
+        </article>
+      `;
+    }).join('');
+    wireSnakeAvatarFallbacks_(root);
+  }
+
+  state.recordSignature = signature;
+  state.recordIds = records.map(record => record.id);
+  if (loaded && state.recordHydrated) {
+    const unlocked = records.find(record => previousIds.indexOf(record.id) < 0);
+    if (unlocked) {
+      snakeSetRecordAchievementStatus_(`${unlocked.name} unlocked a new ${unlocked.score}-point all-time Snake record.`);
+    }
+  }
+  if (loaded) state.recordHydrated = true;
+
+  if (focusedId) {
+    const nextButton = Array.from(root.querySelectorAll('[data-snake-record-heart]')).find(button =>
+      button.getAttribute('data-snake-record-heart') === focusedId
+    );
+    if (nextButton) nextButton.focus({ preventScroll: true });
+  }
+}
+
+function snakeRecordAchievementById_(achievementId) {
+  const records = window.__starsSnakeState.data && window.__starsSnakeState.data.recordAchievements;
+  return Array.isArray(records)
+    ? records.find(item => String(item && (item.id || item.achievementId) || '') === String(achievementId || '')) || null
+    : null;
+}
+
+async function setSnakeRecordHeart_(achievementId) {
+  const state = window.__starsSnakeState;
+  const sessionEpoch = Number(state.sessionEpoch || 0);
+  const id = String(achievementId || '').trim();
+  const record = snakeRecordAchievementById_(id);
+  if (!id || !record || state.pendingRecordHearts[id]) return;
+
+  const normalized = snakeNormalizeRecordAchievement_(record);
+  const desired = !normalized.viewerHearted;
+  const mutationSeq = ++state.recordHeartSeq;
+  state.pendingRecordHearts[id] = { desired, mutationSeq };
+  state.recordSignature = '';
+  renderSnakeRecordAchievements_(state.data || {});
+
+  try {
+    const response = await gas('starsSnakeSetRecordHeart', {
+      achievementId: id,
+      hearted: desired
+    });
+    if (sessionEpoch !== Number(state.sessionEpoch || 0)) return;
+    const pending = state.pendingRecordHearts[id];
+    if (!pending || pending.mutationSeq !== mutationSeq) return;
+
+    const currentRecord = snakeRecordAchievementById_(id);
+    if (!currentRecord) throw new Error('This record moment is no longer available.');
+    const responseRevision = response && (response.recordRevision || response.revision);
+    const revisionValue = snakeRecordRevisionValue_(responseRevision);
+    if (revisionValue >= Number(state.recordRevision || 0)) {
+      currentRecord.viewerHearted = response && (response.viewerHearted === true || response.hearted === true);
+      currentRecord.heartCount = Math.max(0, Math.floor(Number(response && response.heartCount || 0)));
+      state.recordRevision = revisionValue;
+      state.data.recordRevision = responseRevision;
+    }
+    delete state.pendingRecordHearts[id];
+    state.recordSignature = '';
+    renderSnakeRecordAchievements_(state.data || {});
+    snakeSetRecordAchievementStatus_(currentRecord.viewerHearted ? 'Heart added.' : 'Heart removed.');
+  } catch (error) {
+    if (sessionEpoch !== Number(state.sessionEpoch || 0)) return;
+    const pending = state.pendingRecordHearts[id];
+    if (pending && pending.mutationSeq === mutationSeq) delete state.pendingRecordHearts[id];
+    state.recordSignature = '';
+    renderSnakeRecordAchievements_(state.data || {});
+    snakeSetRecordAchievementStatus_('The heart could not be updated.');
+    safeToast(error.message || 'Could not update this achievement.', 'danger');
+  }
+}
+
+function renderSnakeHallOfFame_(snake) {
+  const hall = document.getElementById('snakeHallOfFame');
+  const leaderText = document.getElementById('snakeHallLeaderText');
+  if (!hall) return;
+  const players = Array.isArray(snake && snake.hallOfFame) ? snake.hallOfFame.slice(0, 10) : [];
+
+  if (leaderText && snake && typeof snake.enabled === 'boolean') {
+    const nextLeaderText = players.length
+      ? `${players[0].name || players[0].email} - ${Number(players[0].score || 0)} pts`
+      : 'No champion yet';
+    if (leaderText.textContent !== nextLeaderText) leaderText.textContent = nextLeaderText;
+  }
+
+  if (!players.length) {
+    hall.innerHTML = `
+      <div class="snake-hall-empty" role="listitem">
+        <i class="fa-solid fa-trophy" aria-hidden="true"></i>
+        <strong>The first verified score will claim this wall.</strong>
+      </div>
+    `;
+    return;
+  }
+
+  hall.innerHTML = players.map(player => {
+    const rank = Math.max(1, Number(player.rank || 0));
+    const rankClass = rank === 1
+      ? ' is-rank-one'
+      : (rank === 2 ? ' is-rank-two' : (rank === 3 ? ' is-rank-three' : ''));
+    return `
+      <article class="snake-hall-row${rankClass}" role="listitem">
+        <span class="snake-hall-rank" aria-label="Rank ${rank}">#${rank}</span>
+        <span class="snake-hall-avatar" aria-hidden="true">${snakeProfileAvatarHtml_(player)}</span>
+        <div class="snake-hall-player">
+          <strong>${escapeHtml_(player.name || player.email)}</strong>
+          <small>Length ${Number(player.length || STARS_SNAKE_INITIAL_LENGTH)} - ${escapeHtml_(gameDateLabel_(player.achievedAt, { short: true }))}</small>
+        </div>
+        <div class="snake-hall-group">${player.group ? memberGroupBadgeHtml_(player.group, { compact: true }) : ''}</div>
+        <div class="snake-hall-score"><span>Best score</span><strong>${Number(player.score || 0)}</strong></div>
+      </article>
+    `;
+  }).join('');
+  wireSnakeAvatarFallbacks_(hall);
+}
+
+function renderSnakeHub_(snakeValue) {
+  const state = window.__starsSnakeState;
+  const incoming = snakeValue && typeof snakeValue === 'object' ? Object.assign({}, snakeValue) : {};
+  const snake = snakeMergeRecordAchievements_(incoming, state.data, state);
+  state.data = snake;
+  if (window.__starsGameState && window.__starsGameState.data) {
+    window.__starsGameState.data.snake = snake;
+  }
+  if (window.__starsProfileBundle && window.__starsProfileBundle.game) {
+    window.__starsProfileBundle.game.snake = snake;
+  }
+  const loaded = typeof snake.enabled === 'boolean';
+  const enabled = loaded && snake.enabled;
+  const viewer = snake.viewer || {};
+  const availability = document.getElementById('snakeAvailability');
+  const switcherStatus = document.getElementById('snakeSwitcherStatus');
+  const disabledNotice = document.getElementById('snakeDisabledNotice');
+  const startButton = document.getElementById('snakeStartBtn');
+  const endButton = document.getElementById('snakeEndBtn');
+
+  if (availability) {
+    availability.textContent = loaded ? (enabled ? 'Ranked Online' : 'Disabled') : 'Loading';
+    availability.className = `snake-availability ${loaded ? (enabled ? 'is-enabled' : 'is-disabled') : 'is-loading'}`;
+  }
+  if (switcherStatus) {
+    switcherStatus.textContent = loaded ? (enabled ? 'Online' : 'Offline') : 'Loading';
+    switcherStatus.className = loaded && !enabled ? 'is-offline' : '';
+  }
+  if (disabledNotice) disabledNotice.hidden = !loaded || enabled;
+
+  snakeSetText_('snakePersonalBest', Number(viewer.bestScore || 0));
+  snakeSetText_('snakePersonalRank', Number(viewer.rank || 0) ? `#${Number(viewer.rank)}` : 'Unranked');
+  snakeSetText_('snakeRunsPlayed', Number(viewer.runsPlayed || 0));
+  renderSnakeRecordAchievements_(snake);
+  renderSnakeHallOfFame_(snake);
+
+  if (startButton) {
+    startButton.disabled = !loaded || !enabled || state.starting || state.running || state.submitting || !!state.pendingPayload;
+  }
+  if (endButton) endButton.hidden = !(state.running || state.pendingPayload);
+
+  if (!state.running && !state.submitting && !state.pendingPayload) {
+    snakeSetRunCopy_(enabled ? 'Personal Record' : 'Game Status', loaded ? (enabled ? 'Ready' : 'Offline') : 'Loading', enabled
+      ? 'Your best verified score is shown below.'
+      : (loaded ? 'Ranked runs will return when an administrator enables the game.' : 'Loading game availability.'));
+    snakeUpdateHud_();
+  }
+}
+
+function loadSnakeEngine_() {
+  const state = window.__starsSnakeState;
+  if (window.Phaser) return Promise.resolve(window.Phaser);
+  if (state.enginePromise) return state.enginePromise;
+  snakeSetText_('snakeEngineNote', 'Preparing arcade engine...');
+
+  state.enginePromise = new Promise((resolve, reject) => {
+    const existing = document.getElementById('starsSnakePhaserEngine');
+    if (existing) {
+      existing.addEventListener('load', () => resolve(window.Phaser), { once: true });
+      existing.addEventListener('error', () => reject(new Error('Arcade engine could not be loaded.')), { once: true });
+      return;
+    }
+
+    const script = document.createElement('script');
+    script.id = 'starsSnakePhaserEngine';
+    script.src = STARS_SNAKE_ENGINE_URL;
+    script.async = true;
+    script.onload = () => window.Phaser
+      ? resolve(window.Phaser)
+      : reject(new Error('Arcade engine did not initialize.'));
+    script.onerror = () => reject(new Error('Arcade engine could not be loaded.'));
+    document.head.appendChild(script);
+  }).then(engine => {
+    snakeSetText_('snakeEngineNote', 'Arcade engine ready.');
+    return engine;
+  }).catch(error => {
+    state.enginePromise = null;
+    snakeSetText_('snakeEngineNote', error.message || 'Arcade engine unavailable.');
+    throw error;
+  });
+  return state.enginePromise;
+}
+
+function destroySnakeGame_() {
+  const state = window.__starsSnakeState;
+  if (state.game && typeof state.game.destroy === 'function') {
+    try { state.game.destroy(true); } catch (_) {}
+  }
+  state.game = null;
+  state.scene = null;
+}
+
+function resetSnakeClientState_() {
+  const state = window.__starsSnakeState;
+  state.sessionEpoch = Number(state.sessionEpoch || 0) + 1;
+  destroySnakeGame_();
+  state.data = null;
+  state.run = null;
+  state.local = null;
+  state.turns = [];
+  state.pendingDirection = '';
+  state.running = false;
+  state.starting = false;
+  state.submitting = false;
+  state.pendingPayload = null;
+  state.serverOffsetMs = 0;
+  state.nextMoveAt = 0;
+  state.recordSignature = '';
+  state.recordRevision = 0;
+  state.recordHydrated = false;
+  state.recordIds = [];
+  state.pendingRecordHearts = {};
+  state.recordHeartSeq += 1;
+  snakeSetRecordAchievementStatus_('');
+  renderSnakeRecordAchievements_({});
+
+  const placeholder = document.getElementById('snakeBoardPlaceholder');
+  const result = document.getElementById('snakeBoardResult');
+  const endButton = document.getElementById('snakeEndBtn');
+  if (placeholder) placeholder.hidden = false;
+  if (result) {
+    result.hidden = true;
+    result.textContent = '';
+  }
+  if (endButton) endButton.hidden = true;
+  const startButton = document.getElementById('snakeStartBtn');
+  const availability = document.getElementById('snakeAvailability');
+  const switcherStatus = document.getElementById('snakeSwitcherStatus');
+  const disabledNotice = document.getElementById('snakeDisabledNotice');
+  const hall = document.getElementById('snakeHallOfFame');
+  const leaderText = document.getElementById('snakeHallLeaderText');
+  if (startButton) startButton.disabled = true;
+  if (availability) {
+    availability.textContent = 'Loading';
+    availability.className = 'snake-availability is-loading';
+  }
+  if (switcherStatus) {
+    switcherStatus.textContent = 'Loading';
+    switcherStatus.className = '';
+  }
+  if (disabledNotice) disabledNotice.hidden = true;
+  if (hall) hall.replaceChildren();
+  if (leaderText) leaderText.textContent = 'No champion yet';
+  snakeSetText_('snakePersonalBest', 0);
+  snakeSetText_('snakePersonalRank', 'Unranked');
+  snakeSetText_('snakeRunsPlayed', 0);
+  snakeSetRunCopy_('Personal Record', 'Loading', 'Loading game status.');
+  snakeUpdateHud_();
+
+  const gameState = window.__starsGameState;
+  if (gameState) {
+    clearGamesTimer_();
+    const resetSeq = Number(gameState.requestSeq || 0) + 1;
+    gameState.requestSeq = resetSeq;
+    gameState.appliedSeq = resetSeq;
+    gameState.data = null;
+    gameState.answers = {};
+    gameState.loading = false;
+    gameState.loadPromise = null;
+    gameState.serverOffsetMs = 0;
+    gameState.expiryRefreshQueued = false;
+    gameState.rewardRefreshQueued = false;
+  }
+}
+
+function snakeRenderScene_() {
+  const state = window.__starsSnakeState;
+  const scene = state.scene;
+  const local = state.local;
+  if (!scene || !local || !scene.__snakeBodyGraphics) return;
+  const cell = 20;
+  const graphics = scene.__snakeBodyGraphics;
+  graphics.clear();
+
+  local.snake.forEach((point, index) => {
+    const inset = index === 0 ? 2 : 3;
+    graphics.fillStyle(index === 0 ? 0xf4b41a : 0x22c55e, 1);
+    graphics.fillRoundedRect(point.x * cell + inset, point.y * cell + inset, cell - inset * 2, cell - inset * 2, index === 0 ? 5 : 4);
+    if (index === 0) {
+      graphics.lineStyle(1, 0xfff4c2, 0.9);
+      graphics.strokeRoundedRect(point.x * cell + inset, point.y * cell + inset, cell - inset * 2, cell - inset * 2, 5);
+    }
+  });
+
+  if (scene.__snakeFood) {
+    if (local.food) {
+      scene.__snakeFood.setVisible(true);
+      scene.__snakeFood.setPosition(local.food.x * cell + cell / 2, local.food.y * cell + cell / 2);
+    } else {
+      scene.__snakeFood.setVisible(false);
+    }
+  }
+}
+
+function queueSnakeDirection_(directionValue) {
+  const state = window.__starsSnakeState;
+  if (!state.running || !state.local) return;
+  const direction = String(directionValue || '').toUpperCase();
+  const current = state.local.direction;
+  if (!STARS_SNAKE_DIRECTIONS[direction] || STARS_SNAKE_DIRECTIONS[current].opposite === direction) return;
+  state.pendingDirection = direction;
+}
+
+function snakeMoveStep_() {
+  const state = window.__starsSnakeState;
+  const local = state.local;
+  if (!state.running || !local) return;
+
+  const nextStep = local.step + 1;
+  const queued = state.pendingDirection;
+  state.pendingDirection = '';
+  if (queued && queued !== local.direction && STARS_SNAKE_DIRECTIONS[local.direction].opposite !== queued) {
+    local.direction = queued;
+    state.turns.push({ step: nextStep, direction: queued });
+  }
+
+  const vector = STARS_SNAKE_DIRECTIONS[local.direction];
+  const head = local.snake[0];
+  const nextHead = { x: head.x + vector.x, y: head.y + vector.y };
+  const ate = !!local.food && nextHead.x === local.food.x && nextHead.y === local.food.y;
+  const collisionBody = ate ? local.snake : local.snake.slice(0, -1);
+  const hitWall = nextHead.x < 0 || nextHead.y < 0 ||
+    nextHead.x >= STARS_SNAKE_BOARD_SIZE || nextHead.y >= STARS_SNAKE_BOARD_SIZE;
+  const hitSelf = collisionBody.some(point => point.x === nextHead.x && point.y === nextHead.y);
+  local.step = nextStep;
+
+  if (hitWall || hitSelf) {
+    local.collided = true;
+    snakeUpdateHud_();
+    finishSnakeRun_('collision');
+    return;
+  }
+
+  local.snake.unshift(nextHead);
+  if (ate) {
+    local.foodCount += 1;
+    local.score = local.foodCount * STARS_SNAKE_POINTS_PER_FOOD;
+    local.food = snakeFoodFor_(state.run.seed, local.foodCount, local.snake);
+    if (!local.food) {
+      local.won = true;
+      snakeRenderScene_();
+      snakeUpdateHud_();
+      finishSnakeRun_('won');
+      return;
+    }
+  } else {
+    local.snake.pop();
+  }
+
+  snakeRenderScene_();
+  snakeUpdateHud_();
+}
+
+function createSnakeGame_() {
+  const state = window.__starsSnakeState;
+  const Phaser = window.Phaser;
+  if (!Phaser || !state.run) throw new Error('Arcade engine is unavailable.');
+  destroySnakeGame_();
+  const placeholder = document.getElementById('snakeBoardPlaceholder');
+  if (placeholder) placeholder.hidden = true;
+
+  state.game = new Phaser.Game({
+    type: Phaser.CANVAS,
+    parent: 'snakeGameMount',
+    width: 400,
+    height: 400,
+    backgroundColor: '#030b14',
+    antialias: false,
+    scale: {
+      mode: Phaser.Scale.FIT,
+      autoCenter: Phaser.Scale.CENTER_BOTH
+    },
+    scene: {
+      create: function () {
+        const scene = this;
+        state.scene = scene;
+        const grid = scene.add.graphics();
+        grid.lineStyle(1, 0x174d47, 0.25);
+        for (let index = 0; index <= STARS_SNAKE_BOARD_SIZE; index++) {
+          grid.lineBetween(index * 20, 0, index * 20, 400);
+          grid.lineBetween(0, index * 20, 400, index * 20);
+        }
+        for (let index = 0; index < 34; index++) {
+          const x = snakeHash_(`${state.run.seed}|star-x|${index}`) % 396 + 2;
+          const y = snakeHash_(`${state.run.seed}|star-y|${index}`) % 396 + 2;
+          scene.add.circle(x, y, index % 5 === 0 ? 1.3 : 0.8, 0xffffff, index % 3 === 0 ? 0.34 : 0.18);
+        }
+        scene.__snakeBodyGraphics = scene.add.graphics();
+        scene.__snakeFood = scene.add.star(0, 0, 5, 5, 10, 0xf4b41a, 1).setStrokeStyle(2, 0xfff4c2, 0.85);
+        if (scene.input && scene.input.keyboard) {
+          scene.input.keyboard.addCapture(['UP', 'DOWN', 'LEFT', 'RIGHT', 'W', 'A', 'S', 'D']);
+          scene.input.keyboard.on('keydown-UP', () => queueSnakeDirection_('U'));
+          scene.input.keyboard.on('keydown-W', () => queueSnakeDirection_('U'));
+          scene.input.keyboard.on('keydown-DOWN', () => queueSnakeDirection_('D'));
+          scene.input.keyboard.on('keydown-S', () => queueSnakeDirection_('D'));
+          scene.input.keyboard.on('keydown-LEFT', () => queueSnakeDirection_('L'));
+          scene.input.keyboard.on('keydown-A', () => queueSnakeDirection_('L'));
+          scene.input.keyboard.on('keydown-RIGHT', () => queueSnakeDirection_('R'));
+          scene.input.keyboard.on('keydown-D', () => queueSnakeDirection_('R'));
+        }
+        state.nextMoveAt = scene.time.now + snakeSpeedMs_(state.local.foodCount);
+        snakeRenderScene_();
+      },
+      update: function (time) {
+        if (!state.running || !state.run || !state.local) return;
+        const remaining = Date.parse(state.run.expiresAt || '') - (Date.now() + Number(state.serverOffsetMs || 0));
+        if (remaining <= 0) {
+          snakeUpdateHud_();
+          finishSnakeRun_('timeout');
+          return;
+        }
+        snakeSetText_('snakeTime', snakeClockText_(remaining));
+        if (time < state.nextMoveAt) return;
+        snakeMoveStep_();
+        if (state.running) state.nextMoveAt = time + snakeSpeedMs_(state.local.foodCount);
+      }
+    }
+  });
+}
+
+function showSnakeBoardResult_(title, detail, iconClass) {
+  const result = document.getElementById('snakeBoardResult');
+  if (!result) return;
+  result.hidden = false;
+  result.innerHTML = `
+    <i class="fa-solid ${escapeAttr(iconClass || 'fa-flag-checkered')}" aria-hidden="true"></i>
+    <strong>${escapeHtml_(title || 'Run complete')}</strong>
+    <span>${escapeHtml_(detail || '')}</span>
+  `;
+}
+
+async function startSnakeRun_() {
+  const state = window.__starsSnakeState;
+  if (state.starting || state.running || state.submitting || state.pendingPayload || state.data?.enabled === false) return;
+  const sessionEpoch = Number(state.sessionEpoch || 0);
+  const gameState = window.__starsGameState;
+  const mutationSeq = gameState ? ++gameState.requestSeq : 0;
+  state.starting = true;
+  let launchError = null;
+  renderSnakeHub_(state.data || {});
+  snakeSetRunCopy_('Ranked Run', 'Preparing', 'Opening a verified flight grid.');
+
+  try {
+    await loadSnakeEngine_();
+    if (sessionEpoch !== Number(state.sessionEpoch || 0)) return;
+    const response = await gas('starsSnakeStart');
+    if (sessionEpoch !== Number(state.sessionEpoch || 0)) return;
+    if (!response || !response.run) throw new Error('The server did not open a Snake run.');
+    if (gameState && mutationSeq) {
+      const responseBarrier = ++gameState.requestSeq;
+      gameState.appliedSeq = Math.max(Number(gameState.appliedSeq || 0), responseBarrier);
+    }
+    const responseSnake = response.snake || state.data || {};
+    state.run = response.run;
+    state.serverOffsetMs = Date.parse(response.serverNow || '') - Date.now();
+    if (!Number.isFinite(state.serverOffsetMs)) state.serverOffsetMs = 0;
+    state.local = snakeInitialState_(state.run.seed);
+    state.turns = [];
+    state.pendingDirection = '';
+    state.pendingPayload = null;
+    state.running = true;
+    const endButton = document.getElementById('snakeEndBtn');
+    if (endButton) endButton.innerHTML = '<i class="fa-solid fa-stop"></i> End Run';
+    const result = document.getElementById('snakeBoardResult');
+    if (result) result.hidden = true;
+    createSnakeGame_();
+    renderSnakeHub_(responseSnake);
+    snakeSetRunCopy_('Ranked Run', 'In Flight', 'The verified run is active.');
+    snakeUpdateHud_();
+  } catch (error) {
+    if (sessionEpoch !== Number(state.sessionEpoch || 0)) return;
+    launchError = error;
+    console.error('[startSnakeRun_]', error);
+    safeToast(error.message || 'Snake could not start.', 'danger');
+  } finally {
+    if (sessionEpoch !== Number(state.sessionEpoch || 0)) return;
+    state.starting = false;
+    renderSnakeHub_(state.data || {});
+    if (state.running) snakeSetRunCopy_('Ranked Run', 'In Flight', 'The verified run is active.');
+    else if (launchError) snakeSetRunCopy_('Ranked Run', 'Launch Failed', launchError.message || 'Snake could not start.');
+  }
+}
+
+async function submitSnakeScore_(payload) {
+  const state = window.__starsSnakeState;
+  if (state.submitting) return;
+  const sessionEpoch = Number(state.sessionEpoch || 0);
+  const gameState = window.__starsGameState;
+  const mutationSeq = gameState ? ++gameState.requestSeq : 0;
+  state.submitting = true;
+  state.pendingPayload = payload;
+  renderSnakeHub_(state.data || {});
+  snakeSetRunCopy_('Score Verification', 'Checking Run', 'Replaying the flight on the server.');
+
+  let completed = null;
+  try {
+    const response = await gas('starsSnakeFinish', payload);
+    if (sessionEpoch !== Number(state.sessionEpoch || 0)) return;
+    const verified = response && response.verified || {};
+    if (gameState && mutationSeq) {
+      const responseBarrier = ++gameState.requestSeq;
+      gameState.appliedSeq = Math.max(Number(gameState.appliedSeq || 0), responseBarrier);
+    }
+    const responseSnake = response && response.snake || state.data || {};
+    state.pendingPayload = null;
+    state.run = null;
+    renderSnakeHub_(responseSnake);
+    completed = verified;
+  } catch (error) {
+    if (sessionEpoch !== Number(state.sessionEpoch || 0)) return;
+    console.error('[submitSnakeScore_]', error);
+    safeToast(error.message || 'Snake score could not be verified.', 'danger');
+    snakeSetRunCopy_('Score Verification', 'Submission Failed', 'Retry the score submission from this run.');
+    showSnakeBoardResult_('Submission pending', error.message || 'Score verification failed.', 'fa-triangle-exclamation');
+    const endButton = document.getElementById('snakeEndBtn');
+    if (endButton) {
+      endButton.hidden = false;
+      endButton.innerHTML = '<i class="fa-solid fa-rotate"></i> Retry Submission';
+    }
+  } finally {
+    if (sessionEpoch !== Number(state.sessionEpoch || 0)) return;
+    state.submitting = false;
+    renderSnakeHub_(state.data || {});
+    if (completed) {
+      const newBest = !!completed.newPersonalBest;
+      const newRecord = !!(completed.newAllTimeRecord || completed.newGlobalRecord || completed.recordUnlocked);
+      const resultTitle = newRecord ? 'New All-Time Record' : (newBest ? 'New Personal Best' : 'Run Complete');
+      snakeSetRunCopy_('Verified Score', resultTitle, `${Number(completed.score || 0)} points verified.`);
+      showSnakeBoardResult_(resultTitle, `${Number(completed.score || 0)} verified points`, newRecord ? 'fa-crown' : (newBest ? 'fa-trophy' : 'fa-flag-checkered'));
+      safeToast(`${Number(completed.score || 0)} Snake points verified${newRecord ? ' - new all-time record!' : (newBest ? ' - new personal best!' : '.')}`, 'success');
+    } else if (state.pendingPayload) {
+      snakeSetRunCopy_('Score Verification', 'Submission Failed', 'Retry the score submission from this run.');
+    }
+  }
+}
+
+function finishSnakeRun_(reason) {
+  const state = window.__starsSnakeState;
+  if (!state.running || state.submitting || !state.run || !state.local) return;
+  state.running = false;
+  if (state.scene && state.scene.scene) {
+    try { state.scene.scene.pause(); } catch (_) {}
+  }
+  const payload = {
+    runId: state.run.id,
+    steps: state.local.step,
+    turns: state.turns.slice(),
+    score: state.local.score,
+    length: state.local.snake.length,
+    reason: String(reason || 'ended').toLowerCase()
+  };
+  submitSnakeScore_(payload);
+}
+
+function selectGamesView_(viewValue) {
+  const view = String(viewValue || 'relay').toLowerCase() === 'snake' ? 'snake' : 'relay';
+  document.querySelectorAll('[data-games-view]').forEach(button => {
+    const active = button.getAttribute('data-games-view') === view;
+    button.classList.toggle('active', active);
+    button.setAttribute('aria-selected', active ? 'true' : 'false');
+  });
+  document.querySelectorAll('#tab-games .games-view').forEach(panel => {
+    panel.classList.toggle('active', panel.id === `games-view-${view}`);
+  });
+  if (view === 'snake') {
+    const state = window.__starsSnakeState;
+    if (!state.data && typeof loadStarsGame_ === 'function') loadStarsGame_({ silent: true }).catch(() => {});
+    if (state.data?.enabled !== false) loadSnakeEngine_().catch(() => {});
+  }
+}
+
+function setSnakeAdminBundle_(bundle) {
+  const state = window.__starsSnakeState;
+  state.adminBundle = bundle && typeof bundle === 'object' ? bundle : {
+    snake: { enabled: false },
+    metrics: {},
+    hallOfFame: []
+  };
+  state.adminFetchedAt = Date.now();
+  renderSnakeAdmin_();
+}
+
+function snakeSetAdminMetric_(id, value) {
+  const el = document.getElementById(id);
+  if (el) el.textContent = Math.max(0, Number(value || 0)).toLocaleString('en-US');
+}
+
+function renderSnakeAdmin_() {
+  const state = window.__starsSnakeState;
+  const bundle = state.adminBundle || {};
+  const snake = bundle.snake || {};
+  const metrics = bundle.metrics || {};
+  const leaders = Array.isArray(bundle.hallOfFame) ? bundle.hallOfFame.slice(0, 3) : [];
+  const loaded = !!state.adminBundle;
+  const enabled = loaded && !!snake.enabled;
+  const checkbox = document.getElementById('adminSnakeEnabled');
+  const label = document.getElementById('adminSnakeEnabledLabel');
+  const updated = document.getElementById('adminSnakeUpdated');
+  const leaderList = document.getElementById('adminSnakeLeaders');
+
+  if (checkbox) {
+    checkbox.checked = enabled;
+    checkbox.disabled = !loaded || state.adminLoading || state.adminSaving;
+  }
+  if (label) label.textContent = loaded ? (enabled ? 'Enabled' : 'Disabled') : 'Loading';
+  snakeSetAdminMetric_('adminSnakePlayers', metrics.rankedPlayers);
+  snakeSetAdminMetric_('adminSnakeRuns', metrics.totalRuns);
+  snakeSetAdminMetric_('adminSnakeTopScore', metrics.topScore);
+
+  if (updated) {
+    updated.textContent = !loaded
+      ? 'Loading games configuration...'
+      : (snake.updatedAt
+        ? `Last changed ${fmtDateTimeShort(snake.updatedAt)}${snake.updatedBy ? ` by ${snake.updatedBy}` : ''}.`
+        : 'Using the default enabled configuration.');
+  }
+
+  if (leaderList) {
+    leaderList.innerHTML = leaders.length ? leaders.map(player => `
+      <div class="games-admin-leader-row">
+        <span>#${Number(player.rank || 0)}</span>
+        <div><strong>${escapeHtml_(player.name || player.email)}</strong><small>Length ${Number(player.length || 4)}</small></div>
+        <strong class="games-admin-leader-score">${Number(player.score || 0)} pts</strong>
+      </div>
+    `).join('') : `<div class="games-admin-empty">${loaded ? 'No verified Snake scores yet.' : 'Loading Hall leaders...'}</div>`;
+  }
+}
+
+async function refreshSnakeAdmin_(opts = {}) {
+  const state = window.__starsSnakeState;
+  if (state.adminLoading) return state.adminBundle;
+  const overlay = opts.overlay === true;
+  const toast = opts.toast === true;
+  state.adminLoading = true;
+  renderSnakeAdmin_();
+  if (overlay) showOverlay(true);
+  try {
+    const bundle = await gas('starsGamesAdminBundle');
+    setSnakeAdminBundle_(bundle);
+    if (toast) safeToast('Games configuration refreshed.', 'success');
+    return bundle;
+  } catch (error) {
+    console.error('[refreshSnakeAdmin_]', error);
+    if (toast) safeToast(error.message || 'Failed to refresh games configuration.', 'danger');
+    throw error;
+  } finally {
+    state.adminLoading = false;
+    renderSnakeAdmin_();
+    if (overlay) showOverlay(false);
+  }
+}
+
+function wireSnakeAdminEventsOnce_() {
+  const state = window.__starsSnakeState;
+  if (state.adminWired) return;
+  state.adminWired = true;
+  renderSnakeAdmin_();
+
+  const loadIfStale = () => {
+    if (state.adminLoading) return;
+    if (!state.adminBundle || Date.now() - Number(state.adminFetchedAt || 0) > 15000) {
+      refreshSnakeAdmin_({ overlay: false, toast: false }).catch(() => {});
+    }
+  };
+  document.getElementById('tabAdminBtn')?.addEventListener('click', () => setTimeout(loadIfStale, 0));
+  document.querySelector('[data-admin-tab="games"]')?.addEventListener('click', loadIfStale);
+  document.getElementById('adminGamesRefreshBtn')?.addEventListener('click', () => {
+    refreshSnakeAdmin_({ overlay: true, toast: true }).catch(() => {});
+  });
+
+  const checkbox = document.getElementById('adminSnakeEnabled');
+  checkbox?.addEventListener('change', async () => {
+    const desired = !!checkbox.checked;
+    state.adminSaving = true;
+    renderSnakeAdmin_();
+    try {
+      const bundle = await gas('starsGamesAdminSetEnabled', { enabled: desired });
+      setSnakeAdminBundle_(bundle);
+      const game = window.__starsGameState && window.__starsGameState.data;
+      if (game && game.snake) {
+        game.snake.enabled = desired;
+        game.snake.updatedAt = bundle && bundle.snake && bundle.snake.updatedAt || '';
+        game.snake.updatedBy = bundle && bundle.snake && bundle.snake.updatedBy || '';
+        renderSnakeHub_(game.snake);
+      }
+      safeToast(`Starlight Snake ${desired ? 'enabled' : 'disabled'}.`, 'success');
+    } catch (error) {
+      safeToast(error.message || 'Could not update Snake availability.', 'danger');
+      await refreshSnakeAdmin_({ overlay: false, toast: false }).catch(() => {});
+    } finally {
+      state.adminSaving = false;
+      renderSnakeAdmin_();
+    }
+  });
+}
+
+function wireSnakeEventsOnce_() {
+  const state = window.__starsSnakeState;
+  if (state.wired) return;
+  state.wired = true;
+  wireSnakeAdminEventsOnce_();
+
+  document.querySelectorAll('[data-games-view]').forEach(button => {
+    button.addEventListener('click', () => selectGamesView_(button.getAttribute('data-games-view')));
+  });
+  document.querySelectorAll('[data-snake-direction]').forEach(button => {
+    button.addEventListener('pointerdown', event => {
+      event.preventDefault();
+      queueSnakeDirection_(button.getAttribute('data-snake-direction'));
+    });
+  });
+  document.getElementById('snakeStartBtn')?.addEventListener('click', startSnakeRun_);
+  document.getElementById('snakeEndBtn')?.addEventListener('click', () => {
+    if (state.pendingPayload) submitSnakeScore_(state.pendingPayload);
+    else finishSnakeRun_('ended');
+  });
+  document.getElementById('snakeRecordAchievements')?.addEventListener('click', event => {
+    const retry = event.target.closest('[data-snake-record-retry]');
+    if (retry) {
+      state.recordSignature = '';
+      renderSnakeRecordAchievements_({});
+      loadStarsGame_({ silent: false }).catch(() => {});
+      return;
+    }
+    const button = event.target.closest('[data-snake-record-heart]');
+    if (!button || button.getAttribute('aria-disabled') === 'true') return;
+    setSnakeRecordHeart_(button.getAttribute('data-snake-record-heart'));
+  });
+}
+
+if (document.readyState === 'loading') {
+  document.addEventListener('DOMContentLoaded', wireSnakeEventsOnce_);
+} else {
+  wireSnakeEventsOnce_();
+}
+</script>

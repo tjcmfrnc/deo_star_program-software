@@ -1,0 +1,85 @@
+<script>
+(function () {
+  const releaseKey = 'member-update-since-2026-07-31-v1';
+  const shownWithoutStorage = {};
+
+  function normalizedEmail_(user) {
+    if (typeof user === 'string') return user.trim().toLowerCase();
+    return String(user && user.email || '').trim().toLowerCase();
+  }
+
+  function storageKey_(email) {
+    return 'xsStars:' + releaseKey + ':' + (email || 'member');
+  }
+
+  function hasSeen_(email) {
+    const key = storageKey_(email);
+    if (shownWithoutStorage[key]) return true;
+    try {
+      return localStorage.getItem(key) === 'seen';
+    } catch (_) {
+      return false;
+    }
+  }
+
+  function markSeen_(email) {
+    const key = storageKey_(email);
+    shownWithoutStorage[key] = true;
+    try {
+      localStorage.setItem(key, 'seen');
+    } catch (_) {}
+  }
+
+  function showModal_(email, force) {
+    const modalEl = document.getElementById('memberUpdatesModal');
+    if (!modalEl || !window.bootstrap || !bootstrap.Modal) return;
+    if (!force && hasSeen_(email)) return;
+    if (!force) markSeen_(email);
+    bootstrap.Modal.getOrCreateInstance(modalEl).show();
+  }
+
+  function closeVersionMenu_() {
+    const dropdown = document.getElementById('versionDropdown');
+    const toggle = document.getElementById('versionToggle');
+    if (dropdown) {
+      dropdown.classList.remove('show');
+      dropdown.classList.remove('is-open');
+    }
+    if (toggle) toggle.setAttribute('aria-expanded', 'false');
+  }
+
+  function wireMemberUpdates_() {
+    const openBtn = document.getElementById('openMemberUpdatesBtn');
+    if (openBtn && !openBtn.__memberUpdatesWired) {
+      openBtn.__memberUpdatesWired = true;
+      openBtn.addEventListener('click', closeVersionMenu_);
+    }
+  }
+
+  window.showMemberUpdatesAfterSignIn = function (user) {
+    const email = normalizedEmail_(user);
+    if (hasSeen_(email)) return;
+
+    const show = function () {
+      setTimeout(function () { showModal_(email, false); }, 80);
+    };
+    const authModal = document.getElementById('authModal');
+    if (authModal && authModal.classList.contains('show')) {
+      authModal.addEventListener('hidden.bs.modal', show, { once: true });
+    } else {
+      setTimeout(show, 180);
+    }
+  };
+
+  window.showMemberUpdates = function () {
+    closeVersionMenu_();
+    showModal_('', true);
+  };
+
+  if (document.readyState === 'loading') {
+    document.addEventListener('DOMContentLoaded', wireMemberUpdates_, { once: true });
+  } else {
+    wireMemberUpdates_();
+  }
+})();
+</script>

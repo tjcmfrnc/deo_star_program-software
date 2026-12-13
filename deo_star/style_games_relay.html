@@ -1,0 +1,1280 @@
+<style>
+/* ===================================
+   GALAXY SIGNAL RELAY
+   =================================== */
+body.page-dashboard #tab-games {
+  color: #172033;
+}
+
+body.page-dashboard .games-view-switcher {
+  background: #ffffff;
+  border-bottom: 1px solid #ccd7e3;
+  display: flex;
+  gap: 8px;
+  margin-bottom: 16px;
+  padding: 8px;
+}
+
+body.page-dashboard .games-view-tab {
+  align-items: center;
+  background: transparent;
+  border: 1px solid transparent;
+  border-radius: 6px;
+  color: #475569;
+  cursor: pointer;
+  display: flex;
+  gap: 10px;
+  min-height: 54px;
+  min-width: 0;
+  padding: 8px 12px;
+  text-align: left;
+}
+
+body.page-dashboard .games-view-tab:hover {
+  background: #f1f5f9;
+  border-color: #d8e1eb;
+}
+
+body.page-dashboard .games-view-tab.active {
+  background: #081c34;
+  border-color: #173b60;
+  color: #ffffff;
+}
+
+body.page-dashboard .games-view-tab > i {
+  align-items: center;
+  background: #e6f4f1;
+  border-radius: 50%;
+  color: #0f766e;
+  display: inline-flex;
+  flex: 0 0 34px;
+  height: 34px;
+  justify-content: center;
+  width: 34px;
+}
+
+body.page-dashboard .games-view-tab.active > i {
+  background: #f4b41a;
+  color: #081c34;
+}
+
+body.page-dashboard .games-view-tab span,
+body.page-dashboard .games-view-tab strong,
+body.page-dashboard .games-view-tab small {
+  display: block;
+}
+
+body.page-dashboard .games-view-tab strong {
+  font-size: 12px;
+}
+
+body.page-dashboard .games-view-tab small {
+  color: #94a3b8;
+  font-size: 9px;
+  margin-top: 2px;
+}
+
+body.page-dashboard .games-view-tab em {
+  background: #e2e8f0;
+  border-radius: 999px;
+  color: #475569;
+  font-size: 8px;
+  font-style: normal;
+  font-weight: 850;
+  margin-left: 6px;
+  padding: 4px 7px;
+  text-transform: uppercase;
+}
+
+body.page-dashboard .games-view-tab.active em {
+  background: #d9f99d;
+  color: #365314;
+}
+
+body.page-dashboard .games-view-tab em.is-offline,
+body.page-dashboard .games-view-tab.active em.is-offline {
+  background: #fee2e2;
+  color: #991b1b;
+}
+
+body.page-dashboard .games-view {
+  display: none;
+}
+
+body.page-dashboard .games-view.active {
+  display: block;
+}
+
+body.page-dashboard .games-header-band {
+  align-items: center;
+  background: #081c34;
+  border: 1px solid #173b60;
+  border-radius: 8px;
+  color: #ffffff;
+  display: flex;
+  gap: 24px;
+  justify-content: space-between;
+  min-height: 116px;
+  overflow: hidden;
+  padding: 24px 28px;
+  position: relative;
+}
+
+body.page-dashboard .games-header-band::after {
+  color: rgba(255, 255, 255, 0.16);
+  content: '\f005  \f005  \f005';
+  font-family: 'Font Awesome 6 Free';
+  font-size: 11px;
+  font-weight: 900;
+  letter-spacing: 18px;
+  position: absolute;
+  right: 34%;
+  top: 18px;
+}
+
+body.page-dashboard .games-header-main,
+body.page-dashboard .games-title-row,
+body.page-dashboard .games-header-team,
+body.page-dashboard .games-section-heading,
+body.page-dashboard .games-mission-controls,
+body.page-dashboard .games-ready-facts,
+body.page-dashboard .games-submit-row,
+body.page-dashboard .games-roster-heading,
+body.page-dashboard .games-winner-title-row,
+body.page-dashboard .games-winner-meta {
+  align-items: center;
+  display: flex;
+}
+
+body.page-dashboard .games-header-main {
+  gap: 16px;
+  min-width: 0;
+  position: relative;
+  z-index: 1;
+}
+
+body.page-dashboard .games-title-icon {
+  align-items: center;
+  background: #f4b41a;
+  border: 3px solid rgba(255, 255, 255, 0.72);
+  border-radius: 50%;
+  color: #081c34;
+  display: flex;
+  flex: 0 0 58px;
+  font-size: 24px;
+  height: 58px;
+  justify-content: center;
+  width: 58px;
+}
+
+body.page-dashboard .games-title-row {
+  flex-wrap: wrap;
+  gap: 10px;
+}
+
+body.page-dashboard .games-title-row h2 {
+  color: #ffffff;
+  font-size: 24px;
+  font-weight: 800;
+  letter-spacing: 0;
+  line-height: 1.2;
+  margin: 0;
+}
+
+body.page-dashboard .games-header-main p {
+  color: #b8cce0;
+  font-size: 13px;
+  margin-top: 6px;
+}
+
+body.page-dashboard .games-week-status,
+body.page-dashboard .games-state-pill,
+body.page-dashboard .games-reward-chip {
+  align-items: center;
+  border-radius: 999px;
+  display: inline-flex;
+  font-size: 11px;
+  font-weight: 800;
+  justify-content: center;
+  min-height: 26px;
+  padding: 5px 9px;
+  white-space: nowrap;
+}
+
+body.page-dashboard .games-week-status {
+  background: #d9f99d;
+  color: #365314;
+}
+
+body.page-dashboard .games-week-status.is-closed {
+  background: #e2e8f0;
+  color: #475569;
+}
+
+body.page-dashboard .games-header-team {
+  align-items: flex-end;
+  flex-direction: column;
+  gap: 7px;
+  position: relative;
+  z-index: 1;
+}
+
+body.page-dashboard .games-header-label {
+  color: #9fb5ca;
+  font-size: 10px;
+  font-weight: 800;
+  text-transform: uppercase;
+}
+
+body.page-dashboard .games-header-team .member-group-badge {
+  background: #ffffff;
+}
+
+body.page-dashboard .games-no-group {
+  color: #dbeafe;
+  font-size: 12px;
+  font-weight: 700;
+}
+
+body.page-dashboard .games-unassigned {
+  align-items: center;
+  background: #fff7ed;
+  border: 1px solid #fed7aa;
+  color: #9a3412;
+  display: flex;
+  gap: 14px;
+  margin-top: 18px;
+  padding: 14px 18px;
+}
+
+body.page-dashboard .games-unassigned[hidden] {
+  display: none;
+}
+
+body.page-dashboard .games-unassigned > i {
+  font-size: 22px;
+}
+
+body.page-dashboard .games-unassigned strong,
+body.page-dashboard .games-unassigned span {
+  display: block;
+}
+
+body.page-dashboard .games-unassigned span {
+  font-size: 12px;
+  margin-top: 2px;
+}
+
+body.page-dashboard .games-mission-band,
+body.page-dashboard .games-team-band,
+body.page-dashboard .games-journey-band,
+body.page-dashboard .games-winners-band {
+  background: #ffffff;
+  border-bottom: 1px solid #ccd7e3;
+  border-top: 1px solid #ccd7e3;
+  margin-top: 20px;
+  padding: 22px 24px;
+}
+
+body.page-dashboard .games-section-heading {
+  gap: 18px;
+  justify-content: space-between;
+  margin-bottom: 18px;
+}
+
+body.page-dashboard .games-kicker {
+  color: #0f766e;
+  display: block;
+  font-size: 10px;
+  font-weight: 850;
+  margin-bottom: 4px;
+  text-transform: uppercase;
+}
+
+body.page-dashboard .games-section-heading h3 {
+  color: #172033;
+  font-size: 18px;
+  font-weight: 800;
+  letter-spacing: 0;
+  line-height: 1.25;
+  margin: 0;
+}
+
+body.page-dashboard .games-mission-controls {
+  gap: 10px;
+}
+
+body.page-dashboard .games-state-pill {
+  background: #e8eef5;
+  color: #475569;
+}
+
+body.page-dashboard .games-state-pill.is-ready,
+body.page-dashboard .games-state-pill.is-active {
+  background: #ccfbf1;
+  color: #115e59;
+}
+
+body.page-dashboard .games-state-pill.is-submitted {
+  background: #dcfce7;
+  color: #166534;
+}
+
+body.page-dashboard .games-state-pill.is-expired,
+body.page-dashboard .games-state-pill.is-closed {
+  background: #fee2e2;
+  color: #991b1b;
+}
+
+body.page-dashboard .games-state-pill.is-truce {
+  background: #fef3c7;
+  color: #92400e;
+}
+
+body.page-dashboard .games-timer {
+  align-items: center;
+  background: #172033;
+  border-radius: 6px;
+  color: #ffffff;
+  display: flex;
+  font-variant-numeric: tabular-nums;
+  font-weight: 850;
+  gap: 7px;
+  min-width: 88px;
+  padding: 7px 10px;
+}
+
+body.page-dashboard .games-timer[hidden] {
+  display: none;
+}
+
+body.page-dashboard .games-mission-content {
+  min-height: 180px;
+}
+
+body.page-dashboard .games-loading,
+body.page-dashboard .games-mission-empty,
+body.page-dashboard .games-winners-empty {
+  align-items: center;
+  color: #64748b;
+  display: flex;
+  justify-content: center;
+  min-height: 150px;
+}
+
+body.page-dashboard .games-loading {
+  gap: 8px;
+  font-size: 13px;
+}
+
+body.page-dashboard .games-ready-layout {
+  align-items: center;
+  display: grid;
+  gap: 28px;
+  grid-template-columns: 150px minmax(0, 1fr);
+}
+
+body.page-dashboard .games-ready-visual {
+  align-items: center;
+  aspect-ratio: 1;
+  background: #e6f4f1;
+  border: 1px solid #9bd8ce;
+  border-radius: 8px;
+  color: #0f766e;
+  display: flex;
+  font-size: 52px;
+  justify-content: center;
+  position: relative;
+  width: 150px;
+}
+
+body.page-dashboard .games-ready-visual span {
+  align-items: center;
+  background: #f4b41a;
+  border: 3px solid #ffffff;
+  border-radius: 50%;
+  bottom: 12px;
+  color: #172033;
+  display: flex;
+  font-size: 13px;
+  height: 34px;
+  justify-content: center;
+  position: absolute;
+  right: 12px;
+  width: 34px;
+}
+
+body.page-dashboard .games-ready-copy h4 {
+  color: #172033;
+  font-size: 18px;
+  font-weight: 800;
+  margin-bottom: 7px;
+}
+
+body.page-dashboard .games-ready-copy p {
+  color: #5b687a;
+  font-size: 13px;
+  line-height: 1.55;
+  max-width: 700px;
+}
+
+body.page-dashboard .games-ready-facts {
+  flex-wrap: wrap;
+  gap: 9px;
+  margin: 14px 0 18px;
+}
+
+body.page-dashboard .games-ready-facts span {
+  align-items: center;
+  background: #f1f5f9;
+  border: 1px solid #d8e0e9;
+  border-radius: 6px;
+  color: #475569;
+  display: inline-flex;
+  font-size: 11px;
+  font-weight: 700;
+  gap: 6px;
+  padding: 6px 8px;
+}
+
+body.page-dashboard .games-primary-command {
+  align-items: center;
+  background: #002395;
+  border: 1px solid #002395;
+  border-radius: 6px;
+  color: #ffffff;
+  cursor: pointer;
+  display: inline-flex;
+  font-size: 13px;
+  font-weight: 800;
+  gap: 8px;
+  justify-content: center;
+  min-height: 42px;
+  padding: 9px 15px;
+}
+
+body.page-dashboard .games-primary-command:hover:not(:disabled) {
+  background: #001a70;
+}
+
+body.page-dashboard .games-primary-command:disabled {
+  cursor: not-allowed;
+  opacity: 0.48;
+}
+
+body.page-dashboard .games-active-note,
+body.page-dashboard .games-transmission-receipt {
+  align-items: center;
+  display: flex;
+  gap: 10px;
+  margin-bottom: 14px;
+  padding: 10px 12px;
+}
+
+body.page-dashboard .games-active-note {
+  background: #eef6ff;
+  border-left: 3px solid #2563eb;
+  color: #1e3a8a;
+  font-size: 12px;
+}
+
+body.page-dashboard .game-fragment-grid {
+  display: grid;
+  gap: 14px;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+}
+
+body.page-dashboard .game-fragment {
+  background: #f8fafc;
+  border: 1px solid #d7e0ea;
+  border-radius: 8px;
+  min-width: 0;
+  padding: 16px;
+}
+
+body.page-dashboard .game-fragment-heading {
+  align-items: center;
+  color: #0f766e;
+  display: flex;
+  font-size: 11px;
+  font-weight: 850;
+  gap: 10px;
+  justify-content: space-between;
+  text-transform: uppercase;
+}
+
+body.page-dashboard .game-fragment-category {
+  align-items: center;
+  color: #475569;
+  display: inline-flex;
+  font-size: 9px;
+  gap: 5px;
+  min-width: 0;
+  text-align: right;
+}
+
+body.page-dashboard .game-fragment-category i {
+  color: #0f766e;
+  flex: 0 0 auto;
+}
+
+body.page-dashboard .game-puzzle {
+  min-height: 78px;
+}
+
+body.page-dashboard .game-sequence {
+  align-items: center;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 7px;
+  margin: 16px 0 8px;
+}
+
+body.page-dashboard .game-analogy,
+body.page-dashboard .game-cipher {
+  align-items: center;
+  background: #ffffff;
+  border: 1px solid #d7e0ea;
+  border-radius: 6px;
+  color: #172033;
+  display: flex;
+  justify-content: center;
+  margin: 14px 0 8px;
+  padding: 14px;
+  text-align: center;
+}
+
+body.page-dashboard .game-analogy > span {
+  font-size: 17px;
+  font-weight: 850;
+  overflow-wrap: anywhere;
+}
+
+body.page-dashboard .game-cipher {
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+body.page-dashboard .game-cipher > span {
+  align-items: center;
+  background: #f8fafc;
+  border: 1px solid #cbd5e1;
+  border-radius: 6px;
+  display: inline-flex;
+  font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  font-size: 15px;
+  font-weight: 850;
+  min-height: 38px;
+  padding: 7px 10px;
+}
+
+body.page-dashboard .game-cipher > span.is-shift {
+  background: #eef6ff;
+  border-color: #93c5fd;
+  color: #1e40af;
+}
+
+body.page-dashboard .game-cipher > span.is-missing {
+  background: #fff7d6;
+  border-color: #f4b41a;
+  color: #854d0e;
+}
+
+body.page-dashboard .game-cipher > i {
+  color: #94a3b8;
+  font-size: 9px;
+}
+
+body.page-dashboard .game-clue-puzzle {
+  background: #ffffff;
+  border: 1px solid #d7e0ea;
+  border-radius: 6px;
+  margin: 14px 0 8px;
+  padding: 10px 12px;
+}
+
+body.page-dashboard .game-puzzle-badge {
+  color: #0f766e;
+  display: block;
+  font-size: 9px;
+  font-weight: 850;
+  margin-bottom: 6px;
+  text-transform: uppercase;
+}
+
+body.page-dashboard .game-clue-list {
+  display: grid;
+  gap: 5px;
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+
+body.page-dashboard .game-clue-list li {
+  align-items: center;
+  color: #334155;
+  display: grid;
+  font-size: 10px;
+  gap: 7px;
+  grid-template-columns: 18px minmax(0, 1fr);
+  line-height: 1.35;
+}
+
+body.page-dashboard .game-clue-list li > span {
+  align-items: center;
+  background: #e6f4f1;
+  border-radius: 50%;
+  color: #0f766e;
+  display: inline-flex;
+  font-size: 8px;
+  font-weight: 850;
+  height: 18px;
+  justify-content: center;
+  width: 18px;
+}
+
+body.page-dashboard .game-sequence span {
+  align-items: center;
+  background: #ffffff;
+  border: 1px solid #cbd5e1;
+  border-radius: 6px;
+  color: #172033;
+  display: inline-flex;
+  font-size: 16px;
+  font-weight: 850;
+  height: 38px;
+  justify-content: center;
+  min-width: 38px;
+  padding: 0 8px;
+}
+
+body.page-dashboard .game-sequence span.is-missing {
+  background: #fff7d6;
+  border-color: #f4b41a;
+  color: #854d0e;
+}
+
+body.page-dashboard .game-sequence i {
+  color: #94a3b8;
+  font-size: 9px;
+}
+
+body.page-dashboard .game-fragment > p {
+  color: #64748b;
+  font-size: 11px;
+  margin-bottom: 12px;
+}
+
+body.page-dashboard .game-options {
+  display: grid;
+  gap: 8px;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+}
+
+body.page-dashboard .game-fragment.is-word .game-options,
+body.page-dashboard .game-fragment.is-logic .game-options,
+body.page-dashboard .game-fragment.is-cipher .game-options {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+}
+
+body.page-dashboard .game-option {
+  align-items: center;
+  background: #ffffff;
+  border: 1px solid #cbd5e1;
+  border-radius: 6px;
+  color: #334155;
+  cursor: pointer;
+  display: flex;
+  gap: 6px;
+  justify-content: center;
+  min-height: 42px;
+  min-width: 0;
+  padding: 6px;
+}
+
+body.page-dashboard .game-option:hover:not(:disabled),
+body.page-dashboard .game-option.is-selected {
+  background: #ccfbf1;
+  border-color: #0f766e;
+  color: #115e59;
+}
+
+body.page-dashboard .game-option-key {
+  align-items: center;
+  background: #e2e8f0;
+  border-radius: 50%;
+  display: inline-flex;
+  flex: 0 0 20px;
+  font-size: 9px;
+  font-weight: 850;
+  height: 20px;
+  justify-content: center;
+  width: 20px;
+}
+
+body.page-dashboard .game-option strong {
+  font-size: 13px;
+  max-width: 100%;
+  overflow-wrap: anywhere;
+  text-align: center;
+}
+
+body.page-dashboard .games-submit-row {
+  border-top: 1px solid #e2e8f0;
+  justify-content: space-between;
+  margin-top: 16px;
+  padding-top: 14px;
+}
+
+body.page-dashboard .games-submit-row > span {
+  color: #64748b;
+  font-size: 12px;
+  font-weight: 700;
+}
+
+body.page-dashboard .games-transmission-receipt {
+  background: #ecfdf5;
+  border-left: 3px solid #16a34a;
+  color: #166534;
+}
+
+body.page-dashboard .games-transmission-receipt > i {
+  font-size: 22px;
+}
+
+body.page-dashboard .games-transmission-receipt strong,
+body.page-dashboard .games-transmission-receipt span {
+  display: block;
+}
+
+body.page-dashboard .games-transmission-receipt span {
+  font-size: 11px;
+  margin-top: 2px;
+}
+
+body.page-dashboard .game-fragment-grid.is-readonly .game-fragment {
+  opacity: 0.82;
+}
+
+body.page-dashboard .games-mission-empty {
+  flex-direction: column;
+  gap: 7px;
+  text-align: center;
+}
+
+body.page-dashboard .games-mission-empty > i {
+  color: #94a3b8;
+  font-size: 30px;
+}
+
+body.page-dashboard .games-mission-empty strong,
+body.page-dashboard .games-mission-empty span {
+  display: block;
+}
+
+body.page-dashboard .games-mission-empty span {
+  font-size: 12px;
+}
+
+body.page-dashboard .games-mission-empty.is-expired > i {
+  color: #dc2626;
+}
+
+body.page-dashboard .games-mission-empty.is-truce > i {
+  color: #d97706;
+}
+
+body.page-dashboard .games-team-code {
+  background: #172033;
+  border: 2px solid #f4b41a;
+  border-radius: 6px;
+  color: #ffffff;
+  font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  font-size: 18px;
+  font-weight: 850;
+  letter-spacing: 4px;
+  min-width: 104px;
+  padding: 7px 11px;
+  text-align: center;
+}
+
+body.page-dashboard .games-team-layout {
+  display: grid;
+  gap: 24px;
+  grid-template-columns: minmax(0, 1.55fr) minmax(250px, 0.75fr);
+}
+
+body.page-dashboard .games-roster-panel {
+  border-left: 1px solid #dbe3ec;
+  min-width: 0;
+  padding-left: 24px;
+}
+
+body.page-dashboard .games-signal-grid {
+  display: grid;
+  gap: 10px;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+}
+
+body.page-dashboard .games-signal-slot {
+  align-items: center;
+  background: #f1f5f9;
+  border: 1px solid #cbd5e1;
+  border-radius: 8px;
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  min-height: 112px;
+  min-width: 0;
+  padding: 12px 8px;
+  text-align: center;
+}
+
+body.page-dashboard .games-signal-slot.is-live {
+  background: #ecfdf5;
+  border-color: #5eead4;
+}
+
+body.page-dashboard .games-signal-slot > span {
+  color: #64748b;
+  font-size: 9px;
+  font-weight: 850;
+  text-transform: uppercase;
+}
+
+body.page-dashboard .games-signal-slot > strong {
+  color: #172033;
+  font-size: 26px;
+  line-height: 1;
+  margin: 9px 0 6px;
+}
+
+body.page-dashboard .games-signal-slot > small {
+  color: #64748b;
+  font-size: 9px;
+}
+
+body.page-dashboard .games-team-stats {
+  border-top: 1px solid #e2e8f0;
+  display: grid;
+  gap: 0;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  margin-top: 16px;
+  padding-top: 14px;
+}
+
+body.page-dashboard .games-team-stats > div {
+  border-right: 1px solid #e2e8f0;
+  min-width: 0;
+  padding: 2px 14px;
+}
+
+body.page-dashboard .games-team-stats > div:first-child {
+  padding-left: 0;
+}
+
+body.page-dashboard .games-team-stats > div:last-child {
+  border-right: 0;
+}
+
+body.page-dashboard .games-team-stats span,
+body.page-dashboard .games-team-stats strong {
+  display: block;
+}
+
+body.page-dashboard .games-team-stats span {
+  color: #64748b;
+  font-size: 10px;
+}
+
+body.page-dashboard .games-team-stats strong {
+  color: #172033;
+  font-size: 16px;
+  margin-top: 4px;
+}
+
+body.page-dashboard .games-roster-heading {
+  justify-content: space-between;
+  margin-bottom: 10px;
+}
+
+body.page-dashboard .games-roster-heading span {
+  color: #334155;
+  font-size: 12px;
+  font-weight: 800;
+}
+
+body.page-dashboard .games-roster-heading strong {
+  color: #0f766e;
+  font-size: 12px;
+}
+
+body.page-dashboard .games-roster-list {
+  display: grid;
+  gap: 6px;
+  max-height: 250px;
+  overflow-y: auto;
+}
+
+body.page-dashboard .games-roster-member {
+  align-items: center;
+  background: #f8fafc;
+  border: 1px solid #e2e8f0;
+  border-radius: 6px;
+  display: grid;
+  gap: 9px;
+  grid-template-columns: 32px minmax(0, 1fr) 18px;
+  min-height: 48px;
+  padding: 7px 9px;
+}
+
+body.page-dashboard .games-roster-avatar {
+  align-items: center;
+  background: #dbeafe;
+  border-radius: 50%;
+  color: #1e40af;
+  display: inline-flex;
+  font-size: 9px;
+  font-weight: 850;
+  height: 32px;
+  justify-content: center;
+  width: 32px;
+}
+
+body.page-dashboard .games-roster-member strong,
+body.page-dashboard .games-roster-member small {
+  display: block;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+body.page-dashboard .games-roster-member strong {
+  color: #334155;
+  font-size: 11px;
+}
+
+body.page-dashboard .games-roster-member small {
+  color: #64748b;
+  font-size: 9px;
+  margin-top: 2px;
+}
+
+body.page-dashboard .games-roster-member > i {
+  color: #94a3b8;
+  font-size: 13px;
+}
+
+body.page-dashboard .games-roster-member.is-submitted > i {
+  color: #16a34a;
+}
+
+body.page-dashboard .games-roster-member.is-playing > i {
+  color: #0284c7;
+}
+
+body.page-dashboard .games-roster-empty {
+  color: #64748b;
+  font-size: 12px;
+  padding: 22px 8px;
+  text-align: center;
+}
+
+body.page-dashboard .games-week-points {
+  text-align: right;
+}
+
+body.page-dashboard .games-week-points span,
+body.page-dashboard .games-week-points strong {
+  display: block;
+}
+
+body.page-dashboard .games-week-points span {
+  color: #64748b;
+  font-size: 10px;
+}
+
+body.page-dashboard .games-week-points strong {
+  color: #172033;
+  font-size: 15px;
+  margin-top: 2px;
+}
+
+body.page-dashboard .games-journey {
+  display: grid;
+  gap: 10px;
+  grid-template-columns: repeat(5, minmax(0, 1fr));
+}
+
+body.page-dashboard .games-journey-day {
+  align-items: center;
+  background: #f8fafc;
+  border: 1px solid #dbe3ec;
+  border-radius: 8px;
+  display: flex;
+  flex-direction: column;
+  min-height: 184px;
+  min-width: 0;
+  padding: 13px 8px;
+  text-align: center;
+}
+
+body.page-dashboard .games-journey-day.is-correct,
+body.page-dashboard .games-journey-day.is-transmitted {
+  background: #ecfdf5;
+  border-color: #6ee7b7;
+}
+
+body.page-dashboard .games-journey-day.is-incorrect,
+body.page-dashboard .games-journey-day.is-missed {
+  background: #fff1f2;
+  border-color: #fecdd3;
+}
+
+body.page-dashboard .games-journey-day.is-truce {
+  background: #fffbeb;
+  border-color: #fde68a;
+}
+
+body.page-dashboard .games-journey-day.is-in-progress {
+  background: #e6fffb;
+  border-color: #0f766e;
+  box-shadow:
+    inset 0 0 0 1px rgba(15, 118, 110, 0.2),
+    0 8px 20px rgba(15, 118, 110, 0.18);
+}
+
+body.page-dashboard .games-journey-day.is-in-progress .games-journey-marker {
+  background: #0f766e;
+  box-shadow: 0 0 0 5px rgba(20, 184, 166, 0.16);
+}
+
+body.page-dashboard .games-journey-day.is-in-progress .games-journey-label,
+body.page-dashboard .games-journey-day.is-in-progress .games-journey-code {
+  color: #0f3d3a;
+}
+
+body.page-dashboard .games-journey-day.is-in-progress em {
+  min-width: 88px;
+  padding: 5px 10px;
+  color: #065f58;
+  border: 1px solid #5eead4;
+  border-radius: 999px;
+  background: #ccfbf1;
+  line-height: 1.2;
+}
+
+body.page-dashboard .games-journey-day.is-finale {
+  border-top: 4px solid #f4b41a;
+}
+
+body.page-dashboard .games-journey-marker {
+  align-items: center;
+  background: #172033;
+  border-radius: 50%;
+  color: #ffffff;
+  display: flex;
+  height: 32px;
+  justify-content: center;
+  margin-bottom: 8px;
+  width: 32px;
+}
+
+body.page-dashboard .games-journey-label {
+  color: #334155;
+  font-size: 11px;
+  font-weight: 850;
+}
+
+body.page-dashboard .games-journey-day small {
+  color: #94a3b8;
+  font-size: 9px;
+  margin-top: 2px;
+}
+
+body.page-dashboard .games-journey-category {
+  align-items: center;
+  color: #475569;
+  display: inline-flex;
+  font-size: 9px;
+  font-weight: 750;
+  gap: 5px;
+  justify-content: center;
+  line-height: 1.3;
+  margin-top: 8px;
+  min-height: 24px;
+}
+
+body.page-dashboard .games-journey-category i {
+  color: #0f766e;
+}
+
+body.page-dashboard .games-journey-code {
+  color: #172033;
+  display: block;
+  font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  font-size: 13px;
+  font-weight: 850;
+  letter-spacing: 2px;
+  margin-top: 8px;
+}
+
+body.page-dashboard .games-journey-day em {
+  color: #64748b;
+  font-size: 9px;
+  font-style: normal;
+  font-weight: 800;
+  margin-top: auto;
+  padding-top: 8px;
+  text-transform: uppercase;
+}
+
+body.page-dashboard .games-journey-day > strong {
+  color: #0f766e;
+  font-size: 10px;
+  margin-top: 3px;
+}
+
+body.page-dashboard .games-reward-chip {
+  background: #fff7d6;
+  border: 1px solid #f4b41a;
+  color: #854d0e;
+  gap: 6px;
+}
+
+body.page-dashboard .games-winners-wall {
+  display: grid;
+  gap: 12px;
+}
+
+body.page-dashboard .games-winner-post {
+  background: #f8fafc;
+  border: 1px solid #dbe3ec;
+  border-radius: 8px;
+  display: grid;
+  gap: 16px;
+  grid-template-columns: 58px minmax(0, 1fr);
+  padding: 18px;
+}
+
+body.page-dashboard .games-winner-post.is-current {
+  background: #fffdf4;
+  border-color: #f4b41a;
+}
+
+body.page-dashboard .games-winner-rank {
+  align-items: center;
+  background: #f4b41a;
+  border-radius: 50%;
+  color: #172033;
+  display: flex;
+  font-size: 22px;
+  height: 52px;
+  justify-content: center;
+  width: 52px;
+}
+
+body.page-dashboard .games-winner-main {
+  min-width: 0;
+}
+
+body.page-dashboard .games-winner-meta,
+body.page-dashboard .games-winner-title-row {
+  justify-content: space-between;
+}
+
+body.page-dashboard .games-winner-meta {
+  color: #64748b;
+  font-size: 9px;
+  font-weight: 800;
+  text-transform: uppercase;
+}
+
+body.page-dashboard .games-winner-title-row {
+  align-items: flex-start;
+  gap: 12px;
+  margin-top: 7px;
+}
+
+body.page-dashboard .games-winner-title-row h4 {
+  color: #172033;
+  font-size: 18px;
+  font-weight: 850;
+  overflow-wrap: anywhere;
+}
+
+body.page-dashboard .games-winner-metrics {
+  border-bottom: 1px solid #e2e8f0;
+  border-top: 1px solid #e2e8f0;
+  display: grid;
+  gap: 0;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  margin-top: 13px;
+  padding: 11px 0;
+}
+
+body.page-dashboard .games-winner-metrics > div {
+  border-right: 1px solid #e2e8f0;
+  min-width: 0;
+  padding: 0 12px;
+}
+
+body.page-dashboard .games-winner-metrics > div:first-child {
+  padding-left: 0;
+}
+
+body.page-dashboard .games-winner-metrics > div:last-child {
+  border-right: 0;
+}
+
+body.page-dashboard .games-winner-metrics span,
+body.page-dashboard .games-winner-metrics strong {
+  display: block;
+}
+
+body.page-dashboard .games-winner-metrics span {
+  color: #64748b;
+  font-size: 9px;
+}
+
+body.page-dashboard .games-winner-metrics strong {
+  color: #172033;
+  font-size: 12px;
+  margin-top: 3px;
+  overflow-wrap: anywhere;
+}
+
+body.page-dashboard .games-winner-crew {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin-top: 12px;
+}
+
+body.page-dashboard .games-winner-crew span {
+  background: #e8eef5;
+  border-radius: 999px;
+  color: #475569;
+  font-size: 9px;
+  font-weight: 700;
+  max-width: 190px;
+  overflow: hidden;
+  padding: 5px 8px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+body.page-dashboard .games-winners-empty {
+  flex-direction: column;
+  gap: 8px;
+}
+
+body.page-dashboard .games-winners-empty i {
+  color: #f4b41a;
+  font-size: 28px;
+}
+
+body.page-dashboard .games-winners-empty strong {
+  font-size: 12px;
+}
+</style>

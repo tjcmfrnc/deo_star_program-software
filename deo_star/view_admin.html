@@ -1,0 +1,906 @@
+        <div class="tab-content" id="tab-admin">
+          <div class="admin-header">
+            <h1 class="page-title">
+              <i class="fa-solid fa-shield-halved"></i> Admin Panel
+            </h1>
+            <div class="admin-stats-mini">
+              <div class="mini-stat">
+                <i class="fa-solid fa-bell"></i>
+                <span class="mini-stat-label">Pending</span>
+                <span class="mini-stat-value" id="adminStatPending">0</span>
+              </div>
+            </div>
+          </div>
+
+          <!-- Admin Tabs -->
+          <div class="admin-tabs">
+            <button class="admin-tab-btn active" data-admin-tab="approvals">
+              <i class="fa-solid fa-clipboard-check"></i>
+              Approvals
+            </button>
+            <button class="admin-tab-btn" data-admin-tab="catalog">
+              <i class="fa-solid fa-box-open"></i>
+              Item Catalog
+            </button>
+            <button class="admin-tab-btn" data-admin-tab="announcements">
+              <i class="fa-solid fa-bullhorn"></i>
+              Announcements
+            </button>
+            <button class="admin-tab-btn" data-admin-tab="calendar">
+              <i class="fa-regular fa-calendar-days"></i>
+              Calendar
+            </button>
+            <button class="admin-tab-btn" data-admin-tab="requests">
+              <i class="fa-solid fa-table-list"></i>
+              XSDEO-Jira
+            </button>
+            <button class="admin-tab-btn" data-admin-tab="groups">
+              <i class="fa-solid fa-people-group"></i>
+              Groups
+            </button>
+            <button
+              type="button"
+              class="admin-tab-btn"
+              id="adminEngagementTabBtn"
+              data-admin-tab="engagement"
+              aria-controls="admin-engagement"
+              aria-pressed="false"
+            >
+              <i class="fa-solid fa-user-group"></i>
+              Member Engagement
+            </button>
+            <button class="admin-tab-btn" data-admin-tab="games">
+              <i class="fa-solid fa-gamepad"></i>
+              Games
+            </button>
+            <button class="admin-tab-btn" data-admin-tab="directory">
+              <i class="fa-solid fa-users-gear"></i>
+              Directory
+            </button>
+          </div>
+
+          <!-- Approvals Section -->
+          <div class="admin-section active" id="admin-approvals">
+            <div class="approval-filters">
+              <div class="filter-group">
+                <label>Filter by:</label>
+                <select class="admin-filter-select" id="adminApprovalsTypeFilter">
+                  <option value="">All Claims</option>
+                  <option value="STARS">Star Claims</option>
+                  <option value="REDEEM">Token Claim</option>
+                </select>
+              </div>
+
+              <div class="filter-group">
+                <label>Status:</label>
+                <select class="admin-filter-select" id="adminApprovalsStatusFilter"></select>
+              </div>
+
+              <div class="filter-group approval-search-group">
+                <label>Search:</label>
+                <div class="input-group approval-search">
+                  <span class="input-group-text">
+                    <i class="fa-solid fa-magnifying-glass"></i>
+                  </span>
+
+                  <input
+                    id="adminApprovalsSearchInput"
+                    type="search"
+                    class="form-control"
+                    placeholder="Search approvals (name, email, ID, activity, ref...)"
+                    autocomplete="off"
+                  />
+
+                  <button
+                    class="btn btn-outline-secondary"
+                    type="button"
+                    id="adminApprovalsSearchClearBtn"
+                    title="Clear"
+                  >
+                    <i class="fa-solid fa-xmark"></i>
+                  </button>
+                </div>
+              </div>
+            </div>
+
+            <!-- List container to be filled from JS -->
+            <div class="approval-list" id="adminApprovalsList"></div>
+
+            <!-- Template for one approval item -->
+            <template id="tmplAdminApprovalItem">
+              <div class="approval-item" data-claim-id="">
+                <div class="approval-user">
+                  <div class="approval-avatar"></div>
+                  <div class="approval-user-info">
+                    <div class="approval-user-name"></div>
+                    <div class="approval-user-email"></div>
+                  </div>
+                </div>
+
+                <div class="approval-details">
+                  <div class="approval-type">
+                    <i class="fa-solid fa-star approval-type-icon"></i>
+                    <span class="approval-type-label"></span>
+                  </div>
+
+                  <div class="approval-activity"></div>
+                  <div class="approval-stars"></div>
+
+                  <div class="approval-date"></div>
+
+                  <div class="approval-proof">
+                    <i class="fa-solid fa-link"></i>
+                    <a href="#" target="_blank" class="approval-proof-link"></a>
+                  </div>
+
+                  <!-- ID row -->
+                  <div class="approval-id-row">
+                    <span class="approval-id-label">ID</span>
+                    <span class="approval-id-value"></span>
+                  </div>
+                </div>
+
+                <div class="approval-actions">
+                  <button class="approve-btn" data-action="approve">
+                    <i class="fa-solid fa-check"></i>
+                    Approve
+                  </button>
+                  <button class="reject-btn" data-action="reject">
+                    <i class="fa-solid fa-times"></i>
+                    Reject
+                  </button>
+                </div>
+              </div>
+            </template>
+
+            <div class="d-flex justify-content-between align-items-center mt-3">
+              <div class="text-muted small" id="adminApprovalsShowingText">Showing 0-0 of 0</div>
+              <div id="adminApprovalsPagination" class="pagination-lite"></div>
+            </div>
+            <span class="text-muted small" id="adminApprovalsTotalCount">0 total</span>
+          </div>
+
+          <!-- Item Catalog Section -->
+          <div class="admin-section" id="admin-catalog">
+            <div class="catalog-header">
+              <button class="add-item-btn" id="adminAddCatalogItemBtn">
+                <i class="fa-solid fa-plus"></i>
+                Add New Item
+              </button>
+            </div>
+
+            <!-- Grid container to be filled from JS -->
+            <div class="catalog-grid" id="adminCatalogGrid"></div>
+
+            <!-- Template for one catalog item -->
+            <template id="tmplAdminCatalogItem">
+              <div class="catalog-item" data-item-id="">
+                <div class="catalog-item-header">
+                  <span class="catalog-stock in-stock catalog-stock-label"></span>
+                  <button class="catalog-edit-btn" data-action="edit">
+                    <i class="fa-solid fa-pen"></i>
+                  </button>
+                </div>
+                <div class="catalog-item-image">
+                  <!-- Optional: swap icon depending on type -->
+                  <i class="fa-solid fa-gift catalog-item-icon"></i>
+                </div>
+                <div class="catalog-item-info">
+                  <h3 class="catalog-item-name"></h3>
+                  <div class="catalog-item-price">
+                    <i class="fa-solid fa-star"></i>
+                    <span class="catalog-item-price-value"></span>
+                  </div>
+                  <div class="catalog-item-stock">
+                    Stock: <strong class="catalog-item-stock-value"></strong>
+                  </div>
+                  <div class="catalog-item-redeemed">
+                    Redeemed: <strong class="catalog-item-redeemed-value"></strong>
+                  </div>
+                </div>
+                <div class="catalog-item-actions">
+                  <button class="toggle-btn" data-action="toggle">
+                    <i class="fa-solid fa-toggle-on"></i>
+                  </button>
+                  <button class="delete-btn" data-action="delete">
+                    <i class="fa-solid fa-trash"></i>
+                  </button>
+                </div>
+              </div>
+            </template>
+          </div>
+
+          <!-- Announcements Section -->
+          <div class="admin-section" id="admin-announcements">
+            <div class="announcement-admin-toolbar">
+              <div class="announcement-admin-filters">
+                <div class="directory-search announcement-admin-search">
+                  <i class="fa-solid fa-magnifying-glass"></i>
+                  <input
+                    type="search"
+                    id="adminAnnouncementsSearch"
+                    class="directory-search-input"
+                    placeholder="Search announcements..."
+                    autocomplete="off"
+                  >
+                </div>
+                <select class="admin-filter-select" id="adminAnnouncementsStatusFilter" aria-label="Filter announcement status">
+                  <option value="all">All statuses</option>
+                  <option value="Published">Published</option>
+                  <option value="Draft">Draft</option>
+                  <option value="Archived">Archived</option>
+                </select>
+              </div>
+
+              <div class="announcement-admin-actions">
+                <button type="button" class="icon-btn" id="adminAnnouncementsRefreshBtn" title="Refresh announcements" aria-label="Refresh announcements">
+                  <i class="fa-solid fa-rotate"></i>
+                </button>
+                <button type="button" class="toolbar-btn toolbar-btn-primary" id="adminAnnouncementAddBtn">
+                  <i class="fa-solid fa-plus"></i>
+                  New Announcement
+                </button>
+              </div>
+            </div>
+
+            <div class="announcement-admin-list" id="adminAnnouncementsList" aria-live="polite"></div>
+          </div>
+
+          <!-- Company Calendar Section -->
+          <div class="admin-section" id="admin-calendar">
+            <div class="calendar-admin-toolbar">
+              <div class="calendar-admin-filters">
+                <div class="directory-search calendar-admin-search">
+                  <i class="fa-solid fa-magnifying-glass"></i>
+                  <input
+                    type="search"
+                    id="adminCalendarSearch"
+                    class="directory-search-input"
+                    placeholder="Search calendar entries..."
+                    autocomplete="off"
+                  >
+                </div>
+                <select class="admin-filter-select" id="adminCalendarTypeFilter" aria-label="Filter calendar date type">
+                  <option value="all">All date types</option>
+                  <option value="Holiday">Holiday</option>
+                  <option value="Company Closure">Company closure</option>
+                  <option value="Operating Day">Special operating day</option>
+                </select>
+                <select class="admin-filter-select" id="adminCalendarStatusFilter" aria-label="Filter calendar entry status">
+                  <option value="all">All statuses</option>
+                  <option value="enabled">Enabled</option>
+                  <option value="disabled">Disabled</option>
+                </select>
+              </div>
+
+              <div class="calendar-admin-actions">
+                <button type="button" class="icon-btn" id="adminCalendarRefreshBtn" title="Refresh calendar" aria-label="Refresh calendar">
+                  <i class="fa-solid fa-rotate"></i>
+                </button>
+                <button type="button" class="toolbar-btn toolbar-btn-primary" id="adminCalendarAddBtn">
+                  <i class="fa-solid fa-plus"></i>
+                  Add Date
+                </button>
+              </div>
+            </div>
+
+            <div class="calendar-admin-table-wrap">
+              <table class="data-table calendar-admin-table">
+                <thead>
+                  <tr>
+                    <th>Date</th>
+                    <th>Event</th>
+                    <th>Company Operation</th>
+                    <th>Daily Login</th>
+                    <th>Streak</th>
+                    <th>Status</th>
+                    <th aria-label="Actions"></th>
+                  </tr>
+                </thead>
+                <tbody id="adminCalendarBody" aria-live="polite"></tbody>
+              </table>
+            </div>
+          </div>
+
+          <!-- All Requests Section -->
+          <div class="admin-section" id="admin-requests">
+            <div class="section-card">
+              <div class="section-header">
+                <h3>
+                  <i class="fa-solid fa-table-list"></i>
+                  All Requests
+                </h3>
+
+                <div class="section-controls">
+                  <!-- Search -->
+                  <input
+                    type="text"
+                    class="filter-input"
+                    id="adminRequestsSearchInput"
+                    placeholder="Search in all columns..."
+                  />
+
+                  <!-- Refresh -->
+                  <button
+                    type="button"
+                    id="adminRequestsRefreshBtn"
+                    class="toolbar-btn toolbar-btn-ghost"
+                  >
+                    <i class="fa-solid fa-rotate"></i>
+                    Refresh
+                  </button>
+
+                  <!-- Sync buttons (admin only) -->
+                  <div class="section-sync-group" data-admin-only>
+                    <button
+                      type="button"
+                      id="btnSyncXSDEO"
+                      class="toolbar-btn toolbar-chip"
+                    >
+                      <i class="fa-solid fa-rotate"></i>
+                      Sync Selected Queue
+                    </button>
+
+                    <button
+                      type="button"
+                      id="btnSyncXSDEOAll"
+                      class="toolbar-btn toolbar-chip toolbar-btn-primary"
+                    >
+                      <i class="fa-solid fa-arrows-rotate"></i>
+                      Sync All Queues
+                    </button>
+                  </div>
+                  <!-- Row count -->
+                  <span class="total-count" id="adminRequestsTotalCount">0 rows</span>
+                </div>
+              </div>
+
+              <div class="table-container">
+                <table class="data-table">
+                  <thead id="adminRequestsThead">
+                    <!-- filled dynamically -->
+                  </thead>
+                  <tbody id="adminRequestsBody">
+                    <!-- filled dynamically -->
+                  </tbody>
+                </table>
+              </div>
+
+              <div class="table-footer">
+                <div class="showing-text" id="adminRequestsShowingText">
+                  Showing 0-0 of 0
+                </div>
+                <div class="pagination" id="adminRequestsPagination">
+                  <!-- page buttons injected by JS -->
+                </div>
+              </div>
+            </div>
+          </div>
+
+
+          <!-- Member Groups Section -->
+          <div class="admin-section" id="admin-groups">
+            <div class="groups-admin-toolbar">
+              <div class="directory-search groups-admin-search">
+                <i class="fa-solid fa-magnifying-glass"></i>
+                <input
+                  type="search"
+                  id="adminGroupsSearch"
+                  class="directory-search-input"
+                  placeholder="Search groups..."
+                  autocomplete="off"
+                >
+              </div>
+              <div class="groups-admin-actions">
+                <button type="button" class="icon-btn" id="adminGroupsRefreshBtn" title="Refresh groups" aria-label="Refresh groups">
+                  <i class="fa-solid fa-rotate"></i>
+                </button>
+                <button type="button" class="toolbar-btn toolbar-btn-primary" id="adminGroupAddBtn">
+                  <i class="fa-solid fa-plus"></i>
+                  New Group
+                </button>
+              </div>
+            </div>
+
+            <section class="groups-admin-block" aria-labelledby="adminGroupsHeading">
+              <div class="groups-admin-block-header">
+                <h3 id="adminGroupsHeading"><i class="fa-solid fa-shapes"></i> Group Badges</h3>
+                <span id="adminGroupsCount" class="total-count">0 groups</span>
+              </div>
+              <div class="groups-admin-table-wrap">
+                <table class="data-table groups-admin-table">
+                  <thead>
+                    <tr>
+                      <th>Badge</th>
+                      <th>Group</th>
+                      <th>Members</th>
+                      <th>Status</th>
+                      <th>Updated</th>
+                      <th aria-label="Actions"></th>
+                    </tr>
+                  </thead>
+                  <tbody id="adminGroupsBody" aria-live="polite"></tbody>
+                </table>
+              </div>
+            </section>
+
+            <section class="groups-admin-block" aria-labelledby="adminGroupMembersHeading">
+              <div class="groups-admin-block-header groups-admin-member-header">
+                <div>
+                  <h3 id="adminGroupMembersHeading"><i class="fa-solid fa-address-book"></i> Member Assignments</h3>
+                  <span id="adminGroupMembersCount" class="total-count">0 members</span>
+                </div>
+                <div class="groups-admin-member-tools">
+                  <div class="directory-search groups-admin-member-search">
+                    <i class="fa-solid fa-magnifying-glass"></i>
+                    <input
+                      type="search"
+                      id="adminGroupMembersSearch"
+                      class="directory-search-input"
+                      placeholder="Search members..."
+                      autocomplete="off"
+                    >
+                  </div>
+                  <button type="button" class="toolbar-btn toolbar-btn-primary" id="adminGroupAssignBtn">
+                    <i class="fa-solid fa-user-plus"></i>
+                    Assign Member
+                  </button>
+                </div>
+              </div>
+              <div class="groups-admin-table-wrap">
+                <table class="data-table groups-admin-table groups-member-table">
+                  <thead>
+                    <tr>
+                      <th>Member</th>
+                      <th>Email</th>
+                      <th>Group</th>
+                      <th>Updated</th>
+                      <th aria-label="Actions"></th>
+                    </tr>
+                  </thead>
+                  <tbody id="adminGroupMembersBody" aria-live="polite"></tbody>
+                </table>
+              </div>
+            </section>
+          </div>
+
+
+          <!-- Member Engagement Section -->
+          <div
+            class="admin-section admin-engagement"
+            id="admin-engagement"
+            role="region"
+            aria-labelledby="adminEngagementHeading"
+          >
+            <header class="engagement-header">
+              <div class="engagement-header-copy">
+                <span class="engagement-eyebrow">Member success</span>
+                <h2 id="adminEngagementHeading">Member Engagement</h2>
+                <p>Monitor participation, reconnect inactive members, and award a focused Stars boost.</p>
+              </div>
+
+              <div class="engagement-header-actions">
+                <span
+                  class="engagement-sync-status"
+                  id="adminEngagementStatus"
+                  role="status"
+                  aria-live="polite"
+                  aria-atomic="true"
+                >Loading engagement data&hellip;</span>
+                <button
+                  type="button"
+                  class="engagement-icon-btn"
+                  id="adminEngagementRefreshBtn"
+                  aria-label="Refresh member engagement data"
+                  title="Refresh member engagement data"
+                >
+                  <i class="fa-solid fa-rotate" aria-hidden="true"></i>
+                </button>
+              </div>
+            </header>
+
+            <section
+              class="engagement-summary"
+              id="adminEngagementSummary"
+              aria-label="Member engagement summary"
+              aria-busy="true"
+            >
+              <article class="engagement-metric engagement-metric-total">
+                <span class="engagement-metric-icon" aria-hidden="true">
+                  <i class="fa-solid fa-users"></i>
+                </span>
+                <span class="engagement-metric-copy">
+                  <span class="engagement-metric-label">Members</span>
+                  <strong id="adminEngagementTotalCount">&mdash;</strong>
+                  <span class="engagement-metric-note">In the engagement view</span>
+                </span>
+              </article>
+              <article class="engagement-metric engagement-metric-active">
+                <span class="engagement-metric-icon" aria-hidden="true">
+                  <i class="fa-solid fa-signal"></i>
+                </span>
+                <span class="engagement-metric-copy">
+                  <span class="engagement-metric-label">Active</span>
+                  <strong id="adminEngagementActiveCount">&mdash;</strong>
+                  <span class="engagement-metric-note">Recently participating</span>
+                </span>
+              </article>
+              <article class="engagement-metric engagement-metric-risk">
+                <span class="engagement-metric-icon" aria-hidden="true">
+                  <i class="fa-solid fa-clock"></i>
+                </span>
+                <span class="engagement-metric-copy">
+                  <span class="engagement-metric-label">At risk</span>
+                  <strong id="adminEngagementAtRiskCount">&mdash;</strong>
+                  <span class="engagement-metric-note">Participation is slowing</span>
+                </span>
+              </article>
+              <article class="engagement-metric engagement-metric-inactive">
+                <span class="engagement-metric-icon" aria-hidden="true">
+                  <i class="fa-solid fa-user-clock"></i>
+                </span>
+                <span class="engagement-metric-copy">
+                  <span class="engagement-metric-label">Inactive</span>
+                  <strong id="adminEngagementInactiveCount">&mdash;</strong>
+                  <span class="engagement-metric-note">Ready for re-engagement</span>
+                </span>
+              </article>
+            </section>
+
+            <section class="engagement-config-grid" aria-label="Engagement action configuration">
+              <article class="engagement-config-card engagement-config-card-email">
+                <div class="engagement-config-heading">
+                  <span class="engagement-config-icon" aria-hidden="true">
+                    <i class="fa-solid fa-envelope-open-text"></i>
+                  </span>
+                  <div>
+                    <span class="engagement-config-kicker">Inactive member outreach</span>
+                    <h3>Invitation email</h3>
+                  </div>
+                </div>
+
+                <dl class="engagement-config-details">
+                  <div>
+                    <dt>Template subject</dt>
+                    <dd id="adminEngagementTemplateSubject">Loading template&hellip;</dd>
+                  </div>
+                  <div>
+                    <dt>Template status</dt>
+                    <dd id="adminEngagementTemplateMeta">Checking configuration&hellip;</dd>
+                  </div>
+                  <div>
+                    <dt>Mail capacity</dt>
+                    <dd id="adminEngagementMailQuota">Checking available quota&hellip;</dd>
+                  </div>
+                </dl>
+
+                <button
+                  type="button"
+                  class="engagement-btn engagement-btn-secondary engagement-config-action"
+                  id="adminEngagementConfigureEmailBtn"
+                >
+                  <i class="fa-solid fa-sliders" aria-hidden="true"></i>
+                  Configure email
+                </button>
+              </article>
+
+              <article class="engagement-config-card engagement-config-card-boost">
+                <div class="engagement-config-heading">
+                  <span class="engagement-config-icon" aria-hidden="true">
+                    <i class="fa-solid fa-star"></i>
+                  </span>
+                  <div>
+                    <span class="engagement-config-kicker">Active member recognition</span>
+                    <h3>Stars boost</h3>
+                  </div>
+                </div>
+
+                <div class="engagement-boost-rule">
+                  <span class="engagement-boost-rule-label">Current rule</span>
+                  <p id="adminEngagementBoostRule">Select active members to review a one-time Stars award.</p>
+                </div>
+                <p class="engagement-config-footnote">
+                  Every confirmed boost records the amount, reason, recipients, and approving admin.
+                </p>
+              </article>
+            </section>
+
+            <section class="engagement-members-card" aria-labelledby="adminEngagementMembersHeading">
+              <div class="engagement-section-heading">
+                <div>
+                  <span class="engagement-eyebrow">Audience</span>
+                  <h3 id="adminEngagementMembersHeading">Members</h3>
+                  <p>Filter the directory, select eligible members, then choose an outreach action.</p>
+                </div>
+              </div>
+
+              <div class="engagement-toolbar" role="search" aria-label="Filter engagement members">
+                <div class="engagement-field engagement-field-search">
+                  <label for="adminEngagementSearch">Search members</label>
+                  <div class="engagement-input-shell">
+                    <i class="fa-solid fa-magnifying-glass" aria-hidden="true"></i>
+                    <input
+                      type="search"
+                      id="adminEngagementSearch"
+                      placeholder="Name or email"
+                      autocomplete="off"
+                      spellcheck="false"
+                    >
+                  </div>
+                </div>
+
+                <div class="engagement-field">
+                  <label for="adminEngagementStatusFilter">Engagement status</label>
+                  <select id="adminEngagementStatusFilter">
+                    <option value="all">All statuses</option>
+                    <option value="active">Active</option>
+                    <option value="at-risk">At risk</option>
+                    <option value="inactive">Inactive</option>
+                  </select>
+                </div>
+
+                <div class="engagement-field">
+                  <label for="adminEngagementGroupFilter">Member group</label>
+                  <select id="adminEngagementGroupFilter">
+                    <option value="all">All groups</option>
+                  </select>
+                </div>
+              </div>
+
+              <div
+                class="engagement-bulk-bar"
+                id="adminEngagementBulkBar"
+                aria-label="Selected member actions"
+                hidden
+              >
+                <div class="engagement-selection-copy">
+                  <span class="engagement-selection-icon" aria-hidden="true">
+                    <i class="fa-solid fa-circle-check"></i>
+                  </span>
+                  <span class="engagement-selection-details">
+                    <span
+                      id="adminEngagementSelectionCount"
+                      role="status"
+                      aria-live="polite"
+                      aria-atomic="true"
+                    >0 members selected</span>
+                    <small id="adminEngagementActionHelp" role="status" aria-live="polite" aria-atomic="true" hidden></small>
+                  </span>
+                </div>
+                <div class="engagement-bulk-actions">
+                  <button
+                    type="button"
+                    class="engagement-btn engagement-btn-on-dark-quiet"
+                    id="adminEngagementClearSelectionBtn"
+                  >Clear selection</button>
+                  <button
+                    type="button"
+                    class="engagement-btn engagement-btn-on-dark"
+                    id="adminEngagementEmailBtn"
+                  >
+                    <i class="fa-solid fa-paper-plane" aria-hidden="true"></i>
+                    Email invitation
+                    <span class="engagement-action-count" data-engagement-action-count aria-hidden="true">0</span>
+                  </button>
+                  <button
+                    type="button"
+                    class="engagement-btn engagement-btn-accent"
+                    id="adminEngagementBoostBtn"
+                  >
+                    <i class="fa-solid fa-star" aria-hidden="true"></i>
+                    Add Stars
+                    <span class="engagement-action-count" data-engagement-action-count aria-hidden="true">0</span>
+                  </button>
+                </div>
+              </div>
+
+              <div
+                class="engagement-table-wrap"
+                id="adminEngagementTableWrap"
+                role="region"
+                aria-labelledby="adminEngagementMembersHeading"
+                aria-describedby="adminEngagementShowingText"
+                aria-busy="true"
+                tabindex="0"
+              >
+                <table class="engagement-member-table">
+                  <caption class="engagement-sr-only">Member engagement activity and Stars balance</caption>
+                  <thead>
+                    <tr>
+                      <th class="engagement-select-column" scope="col">
+                        <label class="engagement-select-visible-control">
+                          <input type="checkbox" id="adminEngagementSelectVisible" aria-label="Select all visible members">
+                          <span>Select visible</span>
+                        </label>
+                      </th>
+                      <th scope="col">Member</th>
+                      <th scope="col">Group</th>
+                      <th scope="col">Status</th>
+                      <th scope="col">Last login</th>
+                      <th scope="col">Last daily check-in</th>
+                      <th scope="col">Stars</th>
+                    </tr>
+                  </thead>
+                  <tbody id="adminEngagementBody">
+                    <tr class="engagement-skeleton-row" aria-hidden="true">
+                      <td><span class="engagement-skeleton engagement-skeleton-checkbox"></span></td>
+                      <td><span class="engagement-skeleton-member"><span class="engagement-skeleton engagement-skeleton-avatar"></span><span><span class="engagement-skeleton engagement-skeleton-line engagement-skeleton-line-name"></span><span class="engagement-skeleton engagement-skeleton-line engagement-skeleton-line-email"></span></span></span></td>
+                      <td><span class="engagement-skeleton engagement-skeleton-line engagement-skeleton-line-short"></span></td>
+                      <td><span class="engagement-skeleton engagement-skeleton-pill"></span></td>
+                      <td><span class="engagement-skeleton engagement-skeleton-line engagement-skeleton-line-date"></span></td>
+                      <td><span class="engagement-skeleton engagement-skeleton-line engagement-skeleton-line-date"></span></td>
+                      <td><span class="engagement-skeleton engagement-skeleton-line engagement-skeleton-line-stars"></span></td>
+                    </tr>
+                    <tr class="engagement-skeleton-row" aria-hidden="true">
+                      <td><span class="engagement-skeleton engagement-skeleton-checkbox"></span></td>
+                      <td><span class="engagement-skeleton-member"><span class="engagement-skeleton engagement-skeleton-avatar"></span><span><span class="engagement-skeleton engagement-skeleton-line engagement-skeleton-line-name"></span><span class="engagement-skeleton engagement-skeleton-line engagement-skeleton-line-email"></span></span></span></td>
+                      <td><span class="engagement-skeleton engagement-skeleton-line engagement-skeleton-line-short"></span></td>
+                      <td><span class="engagement-skeleton engagement-skeleton-pill"></span></td>
+                      <td><span class="engagement-skeleton engagement-skeleton-line engagement-skeleton-line-date"></span></td>
+                      <td><span class="engagement-skeleton engagement-skeleton-line engagement-skeleton-line-date"></span></td>
+                      <td><span class="engagement-skeleton engagement-skeleton-line engagement-skeleton-line-stars"></span></td>
+                    </tr>
+                    <tr class="engagement-skeleton-row" aria-hidden="true">
+                      <td><span class="engagement-skeleton engagement-skeleton-checkbox"></span></td>
+                      <td><span class="engagement-skeleton-member"><span class="engagement-skeleton engagement-skeleton-avatar"></span><span><span class="engagement-skeleton engagement-skeleton-line engagement-skeleton-line-name"></span><span class="engagement-skeleton engagement-skeleton-line engagement-skeleton-line-email"></span></span></span></td>
+                      <td><span class="engagement-skeleton engagement-skeleton-line engagement-skeleton-line-short"></span></td>
+                      <td><span class="engagement-skeleton engagement-skeleton-pill"></span></td>
+                      <td><span class="engagement-skeleton engagement-skeleton-line engagement-skeleton-line-date"></span></td>
+                      <td><span class="engagement-skeleton engagement-skeleton-line engagement-skeleton-line-date"></span></td>
+                      <td><span class="engagement-skeleton engagement-skeleton-line engagement-skeleton-line-stars"></span></td>
+                    </tr>
+                  </tbody>
+                </table>
+              </div>
+
+              <div
+                class="engagement-empty"
+                id="adminEngagementEmpty"
+                role="status"
+                aria-live="polite"
+                aria-atomic="true"
+                hidden
+              >
+                <span class="engagement-empty-icon" aria-hidden="true">
+                  <i class="fa-solid fa-user-group"></i>
+                </span>
+                <h4>No members match these filters</h4>
+                <p>Try a different status, group, or search term.</p>
+              </div>
+
+              <footer class="engagement-table-footer">
+                <span id="adminEngagementShowingText">Loading members&hellip;</span>
+              </footer>
+            </section>
+          </div>
+
+
+          <!-- Games Configuration Section -->
+          <div class="admin-section" id="admin-games">
+            <div class="games-admin-toolbar">
+              <div>
+                <span class="games-admin-eyebrow">Feature Availability</span>
+                <h3><i class="fa-solid fa-gamepad"></i> Games Configuration</h3>
+              </div>
+              <button type="button" class="icon-btn" id="adminGamesRefreshBtn" title="Refresh games configuration" aria-label="Refresh games configuration">
+                <i class="fa-solid fa-rotate"></i>
+              </button>
+            </div>
+
+            <section class="games-admin-setting" aria-labelledby="adminSnakeSettingTitle">
+              <div class="games-admin-game-icon" aria-hidden="true"><i class="fa-solid fa-wand-sparkles"></i></div>
+              <div class="games-admin-game-copy">
+                <div class="games-admin-game-title">
+                  <div>
+                    <h4 id="adminSnakeSettingTitle">Starlight Snake</h4>
+                    <p>Controls access to new ranked runs. Existing personal bests and Hall of Fame records are retained when disabled.</p>
+                  </div>
+                  <div class="form-check form-switch games-admin-toggle">
+                    <input class="form-check-input" type="checkbox" role="switch" id="adminSnakeEnabled" disabled>
+                    <label class="form-check-label" for="adminSnakeEnabled" id="adminSnakeEnabledLabel">Loading</label>
+                  </div>
+                </div>
+                <div class="games-admin-meta" id="adminSnakeUpdated">No configuration changes recorded.</div>
+              </div>
+            </section>
+
+            <div class="games-admin-metrics" aria-label="Snake ranking statistics">
+              <div><span>Ranked players</span><strong id="adminSnakePlayers">0</strong></div>
+              <div><span>Verified runs</span><strong id="adminSnakeRuns">0</strong></div>
+              <div><span>Highest score</span><strong id="adminSnakeTopScore">0</strong></div>
+            </div>
+
+            <section class="games-admin-leaders" aria-labelledby="adminSnakeLeadersHeading">
+              <div class="games-admin-leaders-heading">
+                <h4 id="adminSnakeLeadersHeading"><i class="fa-solid fa-trophy"></i> Current Hall Leaders</h4>
+                <span>Top 3 preview</span>
+              </div>
+              <div id="adminSnakeLeaders"></div>
+            </section>
+          </div>
+
+
+          <!-- Directory Section -->
+          <div class="admin-section" id="admin-directory">
+            <div class="directory-header">
+              <div class="directory-search">
+                <i class="fa-solid fa-search"></i>
+                <input type="text"
+                      placeholder="Search users..."
+                      class="directory-search-input"
+                      id="adminDirectorySearch">
+              </div>
+
+              <div class="directory-header-right">
+                <select class="admin-filter-select" id="adminDirectoryRoleFilter">
+                  <option value="all">All Roles</option>
+                  <option value="admin">Admins</option>
+                  <option value="user">Users</option>
+                </select>
+
+                <!-- Add Admin button -->
+                <button type="button"
+                        class="toolbar-btn toolbar-btn-primary"
+                        id="adminDirectoryAddBtn">
+                  <i class="fa-solid fa-user-plus"></i>
+                  Add Admin
+                </button>
+              </div>
+            </div>
+
+            <div class="directory-table-container">
+              <table class="data-table">
+                <thead>
+                  <tr>
+                    <th>User</th>
+                    <th>Email</th>
+                    <th>Role</th>
+                    <th>Enabled</th>
+                    <th>Is&nbsp;Super</th>
+                    <th>Joined</th>
+                    <th>Actions</th>
+                  </tr>
+                </thead>
+                <tbody id="adminDirectoryBody">
+                  <!-- rows from JS -->
+                </tbody>
+              </table>
+            </div>
+
+            <!-- Template for one directory row -->
+            <template id="tmplAdminDirectoryRow">
+              <tr data-user-id="">
+                <td>
+                  <div class="directory-user">
+                    <div class="directory-avatar"></div>
+                    <span class="directory-user-name"></span>
+                  </div>
+                </td>
+
+                <td class="directory-user-email"></td>
+
+                <td>
+                  <span class="role-badge"></span>
+                </td>
+
+                <td class="directory-user-enabled text-center">
+                  <input type="checkbox" class="dir-toggle-enabled" />
+                </td>
+
+                <td class="directory-user-super text-center">
+                  <input type="checkbox" class="dir-toggle-super" />
+                </td>
+
+                <td class="directory-user-joined"></td>
+
+                <td>
+                  <button class="icon-btn" data-action="edit-user">
+                    <i class="fa-solid fa-pen"></i>
+                  </button>
+                  <button class="icon-btn delete" data-action="delete-user">
+                    <i class="fa-solid fa-trash"></i>
+                  </button>
+                </td>
+              </tr>
+            </template>
+          </div>

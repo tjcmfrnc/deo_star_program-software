@@ -1,0 +1,240 @@
+<script>
+function resetAdminCatalogForm(mode, item) {
+  const isEdit = mode === 'edit';
+
+  const titleEl    = document.getElementById('adminCatalogModalTitle');
+  const subEl      = document.getElementById('adminCatalogModalSubtitle');
+  const modeEl     = document.getElementById('catalogFormMode');
+  const origCodeEl = document.getElementById('catalogFormOriginalCode');
+
+  const codeEl   = document.getElementById('catalogCode');
+  const labelEl  = document.getElementById('catalogLabel');
+  const descEl   = document.getElementById('catalogDescription');
+  const catEl    = document.getElementById('catalogCategory');
+  const costEl   = document.getElementById('catalogCost');
+  const stockEl  = document.getElementById('catalogStock');
+  const imgEl    = document.getElementById('catalogImageUrl');
+  const enEl     = document.getElementById('catalogEnabled');
+  const badgeEl  = document.getElementById('catalogEnabledBadge');
+
+  const prevLabelEl = document.getElementById('catalogPreviewLabel');
+  const prevCatEl   = document.getElementById('catalogPreviewCategory');
+  const prevCostEl  = document.getElementById('catalogPreviewCost');
+  const prevStockEl = document.getElementById('catalogPreviewStock');
+
+  modeEl.value = mode;
+  origCodeEl.value = isEdit && item ? (item.code || item.id || '') : '';
+
+  if (isEdit && item) {
+    if (titleEl)    titleEl.textContent = 'Edit Catalog Item';
+    if (subEl)      subEl.textContent   = 'Update this reward\'s details in the catalog.';
+
+    const code = String(item.code || item.id || '').toUpperCase();
+    const label = item.label || item.name || code;
+    const desc  = item.description || '';
+    const cat   = item.category || '';
+    const cost  = Number(item.cost || item.stars || 0);
+    const stock = Number(item.stock || 0);
+    const img   = item.imageUrl || '';
+    const enabled = (item.enabled !== false) && (item.active !== false);
+
+    if (codeEl)  { codeEl.value = code; codeEl.disabled = true; } // avoid rename complexity
+    if (labelEl) labelEl.value = label;
+    if (descEl)  descEl.value  = desc;
+    if (catEl)   catEl.value   = cat;
+    if (costEl)  costEl.value  = cost || '';
+    if (stockEl) stockEl.value = stock || '';
+    if (imgEl)   imgEl.value   = img;
+    if (enEl)    enEl.checked  = enabled;
+
+    if (badgeEl) {
+      badgeEl.textContent = enabled ? 'Enabled' : 'Disabled';
+      badgeEl.className = enabled
+        ? 'badge bg-success-subtle text-success border'
+        : 'badge bg-secondary-subtle text-secondary border';
+    }
+
+    if (prevLabelEl) prevLabelEl.textContent = label || 'Reward name preview';
+    if (prevCatEl)   prevCatEl.textContent   = cat   || 'Category preview';
+    if (prevCostEl)  prevCostEl.textContent  = cost  || 0;
+    if (prevStockEl) prevStockEl.textContent = 'Stock: ' + (Number.isFinite(stock) ? stock : 0);
+
+  } else {
+    if (titleEl)    titleEl.textContent = 'Add Catalog Item';
+    if (subEl)      subEl.textContent   = 'Create a new reward for the XS-DEO STARS catalog.';
+
+    if (codeEl)  { codeEl.value = ''; codeEl.disabled = false; }
+    if (labelEl) labelEl.value = '';
+    if (descEl)  descEl.value  = '';
+    if (catEl)   catEl.value   = '';
+    if (costEl)  costEl.value  = '';
+    if (stockEl) stockEl.value = '';
+    if (imgEl)   imgEl.value   = '';
+    if (enEl)    enEl.checked  = true;
+
+    if (badgeEl) {
+      badgeEl.textContent = 'Enabled';
+      badgeEl.className = 'badge bg-success-subtle text-success border';
+    }
+
+    if (prevLabelEl) prevLabelEl.textContent = 'Reward name preview';
+    if (prevCatEl)   prevCatEl.textContent   = 'Category preview';
+    if (prevCostEl)  prevCostEl.textContent  = '0';
+    if (prevStockEl) prevStockEl.textContent = 'Stock: 0';
+  }
+}
+
+// function openAdminCatalogModal(mode, item) {
+//   resetAdminCatalogForm(mode, item || null);
+//   const modal = getAdminCatalogModal();
+//   if (modal) modal.show();
+// }
+
+function openAdminCatalogModal(mode, item) {
+  resetAdminCatalogForm(mode, item) 
+  if (mode === 'edit') {
+    fillAdminCatalogFormFromItem_(item);
+  } else {
+    fillAdminCatalogFormFromItem_({}); 
+  }
+  const modal = getAdminCatalogModal();
+  if (modal) modal.show();
+}
+
+
+
+function wireAdminCatalogFormPreview() {
+  const labelEl = document.getElementById('catalogLabel');
+  const catEl   = document.getElementById('catalogCategory');
+  const costEl  = document.getElementById('catalogCost');
+  const stockEl = document.getElementById('catalogStock');
+  const enEl    = document.getElementById('catalogEnabled');
+
+  const prevLabelEl = document.getElementById('catalogPreviewLabel');
+  const prevCatEl   = document.getElementById('catalogPreviewCategory');
+  const prevCostEl  = document.getElementById('catalogPreviewCost');
+  const prevStockEl = document.getElementById('catalogPreviewStock');
+  const badgeEl     = document.getElementById('catalogEnabledBadge');
+
+  if (labelEl && prevLabelEl && !labelEl.__wiredPrev) {
+    labelEl.__wiredPrev = true;
+    labelEl.addEventListener('input', () => {
+      prevLabelEl.textContent = labelEl.value || 'Reward name preview';
+    });
+  }
+
+  if (catEl && prevCatEl && !catEl.__wiredPrev) {
+    catEl.__wiredPrev = true;
+    catEl.addEventListener('input', () => {
+      prevCatEl.textContent = catEl.value || 'Category preview';
+    });
+  }
+
+  if (costEl && prevCostEl && !costEl.__wiredPrev) {
+    costEl.__wiredPrev = true;
+    costEl.addEventListener('input', () => {
+      const v = Number(costEl.value || 0);
+      prevCostEl.textContent = Number.isFinite(v) && v > 0 ? v : 0;
+    });
+  }
+
+  if (stockEl && prevStockEl && !stockEl.__wiredPrev) {
+    stockEl.__wiredPrev = true;
+    stockEl.addEventListener('input', () => {
+      const v = Number(stockEl.value || 0);
+      prevStockEl.textContent = 'Stock: ' + (Number.isFinite(v) && v >= 0 ? v : 0);
+    });
+  }
+
+  if (enEl && badgeEl && !enEl.__wiredPrev) {
+    enEl.__wiredPrev = true;
+    enEl.addEventListener('change', () => {
+      const enabled = !!enEl.checked;
+      badgeEl.textContent = enabled ? 'Enabled' : 'Disabled';
+      badgeEl.className = enabled
+        ? 'badge bg-success-subtle text-success border'
+        : 'badge bg-secondary-subtle text-secondary border';
+    });
+  }
+}
+
+
+async function saveAdminCatalogForm() {
+  const modeEl     = document.getElementById('catalogFormMode');
+  const origCodeEl = document.getElementById('catalogFormOriginalCode');
+  const codeEl     = document.getElementById('catalogCode');
+  const labelEl    = document.getElementById('catalogLabel');
+  const descEl     = document.getElementById('catalogDescription');
+  const catEl      = document.getElementById('catalogCategory');
+  const costEl     = document.getElementById('catalogCost');
+  const stockEl    = document.getElementById('catalogStock');
+  const imgEl      = document.getElementById('catalogImageUrl');
+  const enEl       = document.getElementById('catalogEnabled');
+
+  const mode   = modeEl ? modeEl.value : 'add';
+  const code   = codeEl ? String(codeEl.value || '').trim().toUpperCase() : '';
+  const label  = labelEl ? String(labelEl.value || '').trim() : '';
+  const desc   = descEl ? String(descEl.value || '').trim() : '';
+  const cat    = catEl ? String(catEl.value || '').trim() : '';
+  const cost   = Number(costEl && costEl.value ? costEl.value : 0);
+  const stock  = Number(stockEl && stockEl.value ? stockEl.value : 0);
+  const imgUrl = imgEl ? String(imgEl.value || '').trim() : '';
+  const enabled = enEl ? !!enEl.checked : true;
+
+  if (!code) {
+    safeToast('Item Code is required.', 'warning');
+    if (codeEl) codeEl.focus();
+    return;
+  }
+  if (!label) {
+    safeToast('Display Name is required.', 'warning');
+    if (labelEl) labelEl.focus();
+    return;
+  }
+  if (!Number.isFinite(cost) || cost <= 0) {
+    safeToast('Cost must be a positive number of stars.', 'warning');
+    if (costEl) costEl.focus();
+    return;
+  }
+
+  const payload = {
+    code,
+    label,
+    description: desc,
+    category: cat,
+    cost,
+    stock: Number.isFinite(stock) && stock >= 0 ? stock : 0,
+    imageUrl: imgUrl,
+    enabled
+  };
+
+  try {
+    showOverlay(true);
+
+    const list = await gas('starsCatalogUpsert', payload);
+    setAdminCatalogStateFromServer(list);
+    notifyCatalogChanged_(list);
+    safeToast(
+      mode === 'edit'
+        ? `Catalog item "${label}" updated.`
+        : `Catalog item "${label}" added.`,
+      'success'
+    );
+
+    if (typeof initDashboardProfile === 'function') {
+      // await initDashboardProfile();
+      await initDashboardProfile({ force: true });
+
+    }
+
+    const modal = getAdminCatalogModal();
+    if (modal) modal.hide();
+
+  } catch (err) {
+    console.error('[saveAdminCatalogForm]', err);
+    safeToast(err.message || 'Failed to save catalog item', 'danger');
+  } finally {
+    showOverlay(false);
+  }
+}
+</script>

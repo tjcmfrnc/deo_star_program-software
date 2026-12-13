@@ -1,0 +1,179 @@
+<script>
+// ===== Admin Approvals paging state =====
+window.__ADMIN_APPROVALS_PAGE_SIZE = window.__ADMIN_APPROVALS_PAGE_SIZE || 10;
+window.__adminApprovalsPage        = window.__adminApprovalsPage        || 1;
+window.__adminApprovalsTotal       = window.__adminApprovalsTotal       || 0;
+
+// Leaderboard state
+window.leaderboardState = window.leaderboardState || {
+  currentRange: 'all',   
+  mode: 'stars',         
+  activityCode: ''
+};
+
+window.APPROVAL_STATUS_FILTER_OPTIONS = window.APPROVAL_STATUS_FILTER_OPTIONS || [
+  { value: '',         label: 'All statuses' },
+  { value: 'Pending',  label: 'Pending' },
+  { value: 'Approved', label: 'Approved' },
+  { value: 'Rejected', label: 'Rejected' },
+];
+
+window.__toastGate = window.__toastGate || { lastMsg: '', lastAt: 0 };
+
+function safeToast(msg, type) {
+  type = type || 'info';
+
+  const gate = window.__toastGate;
+  const now  = Date.now();
+  const key  = `${type}|${msg}`;
+  if (gate.lastMsg === key && (now - gate.lastAt) < 800) return;
+  gate.lastMsg = key;
+  gate.lastAt  = now;
+
+  if (window.Notification && typeof Notification.toast === 'function') {
+    try {
+      Notification.toast(msg, type);
+      return;
+    } catch (e) {
+      console.warn('[safeToast] Notification.toast failed:', e);
+    }
+  }
+
+  if (type === 'danger' || type === 'warning') {
+    alert(msg);
+  }
+}
+
+function toastTokenPendingApproval_(label, usedStars, res) {
+  const claimId =
+    (res && (res.id || res.claimId || res.requestId)) ||
+    (res && res.entry && res.entry.id) ||
+    '';
+
+  const status =
+    String(
+      (res && (res.status || res.state || res.approvalStatus)) ||
+      'Pending'
+    ).trim() || 'Pending';
+
+  const msg = claimId
+    ? `Token claim submitted: "${label}" (${usedStars}★) • ${status} • ID: ${claimId}`
+    : `Token claim submitted: "${label}" (${usedStars}★) • ${status}`;
+
+  // "info" makes it feel like a process/update (not a completed success)
+  safeToast(msg, 'info');
+}
+
+
+window.__adminApprovalsSearchWired = window.__adminApprovalsSearchWired || false;
+function wireAdminApprovalsSearchOnce() {
+  const inp = document.getElementById('adminApprovalsSearchInput');
+  const clearBtn = document.getElementById('adminApprovalsSearchClearBtn');
+  if (!inp) return;
+
+  window.ADMIN_APPROVALS_FILTER = window.ADMIN_APPROVALS_FILTER || {};
+  const current = String(window.ADMIN_APPROVALS_FILTER.search || '');
+  if (inp.value !== current) inp.value = current;
+
+  if (window.__adminApprovalsSearchWired) return;
+  window.__adminApprovalsSearchWired = true;
+
+  let timer = null;
+
+  const run = () => {
+    window.ADMIN_APPROVALS_FILTER = window.ADMIN_APPROVALS_FILTER || {};
+    window.ADMIN_APPROVALS_FILTER.search = String(inp.value || '').trim();
+    loadAdminApprovals(1); // always reset to page 1 when search changes
+  };
+
+  // Debounced input search
+  inp.addEventListener('input', () => {
+    if (timer) clearTimeout(timer);
+    timer = setTimeout(run, 250);
+  });
+
+  // Enter = immediate search, Esc = clear
+  inp.addEventListener('keydown', (e) => {
+    if (e.key === 'Enter') {
+      e.preventDefault();
+      if (timer) clearTimeout(timer);
+      run();
+    } else if (e.key === 'Escape') {
+      e.preventDefault();
+      inp.value = '';
+      if (timer) clearTimeout(timer);
+      run();
+    }
+  });
+
+  // Clear button
+  if (clearBtn && !clearBtn.__wired) {
+    clearBtn.__wired = true;
+    clearBtn.addEventListener('click', () => {
+      inp.value = '';
+      if (timer) clearTimeout(timer);
+      run();
+      inp.focus();
+    });
+  }
+}
+
+// ===== Admin Approvals: bulk mode (fix type-filter pagination) =====
+window.__ADMIN_APPROVALS_BULK_FETCH = window.__ADMIN_APPROVALS_BULK_FETCH || 800;
+
+// Cache the *filtered* full list for the current filter key so paging is instant
+window.__adminApprovalsBulkCache = window.__adminApprovalsBulkCache || {
+  key: '',
+  at: 0,
+  rows: [],
+  meta: null
+};
+
+function approvalsApplyTypeAndSearch_(items, filter) {
+  let out = Array.isArray(items) ? items.slice() : [];
+
+  const typeFilter = String(normalizeAllFilterValue(filter?.type) || '').trim().toUpperCase();
+
+  // ---- Type filter ----
+  if (typeFilter === 'REDEEM') {
+    out = out.filter(a => {
+      const code = String(a.activityCode || a.ActivityCode || a.activity_code || '').trim().toUpperCase();
+      const kind = String(a.type || a.typeLabel || a.activityType || a.claimType || '').trim().toUpperCase();
+      return (
+        code === 'REDEEM' ||
+        kind.includes('REDEEM') ||
+        kind.includes('REWARD') ||
+        kind.includes('TOKEN')
+      );
+    });
+  } else if (typeFilter === 'STARS') {
+    out = out.filter(a => {
+      const code = String(a.activityCode || a.ActivityCode || a.activity_code || '').trim().toUpperCase();
+      const kind = String(a.type || a.typeLabel || a.activityType || a.claimType || '').trim().toUpperCase();
+      if (code === 'REDEEM') return false;
+      if (kind.includes('REDEEM') || kind.includes('REWARD') || kind.includes('TOKEN')) return false;
+      return true;
+    });
+  }
+
+  // ---- Client-side search (safe; keeps behavior consistent even if backend search differs) ----
+  const searchQ = String(filter?.search || '').trim().toLowerCase();
+  if (searchQ) {
+    out = out.filter(a => {
+      const hay = [
+        a.id, a.claimId, a.requestId,
+        a.name, a.userName, a.memberName,
+        a.email, a.userEmail, a.memberEmail,
+        a.activity, a.activityLabel, a.activityCode,
+        a.subtype, a.rewardName, a.rewardLabel, a.itemName,
+        a.reference, a.jiraKey, a.issueKey,
+        a.status, a.state, a.approvalStatus,
+        a.approvalNote, a.note, a.description
+      ].map(v => String(v || '').toLowerCase()).join(' ');
+      return hay.includes(searchQ);
+    });
+  }
+
+  return out;
+}
+</script>

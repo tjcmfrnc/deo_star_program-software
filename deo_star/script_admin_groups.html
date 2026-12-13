@@ -1,0 +1,435 @@
+<script>
+function adminGroupsBundle_() {
+  const bundle = window.__adminGroupsBundle || {};
+  return {
+    groups: Array.isArray(bundle.groups) ? bundle.groups : [],
+    members: Array.isArray(bundle.members) ? bundle.members : []
+  };
+}
+
+function adminGroupById_(groupId) {
+  const id = String(groupId || '');
+  return adminGroupsBundle_().groups.find(group => String(group.id || '') === id) || null;
+}
+
+function setAdminGroupsBundle_(raw) {
+  const value = raw && raw.bundle ? raw.bundle : raw;
+  window.__adminGroupsBundle = {
+    groups: Array.isArray(value && value.groups) ? value.groups : [],
+    members: Array.isArray(value && value.members) ? value.members : []
+  };
+  adminMarkFetched_('groups');
+  renderAdminGroups_();
+  renderAdminGroupMembers_();
+  return window.__adminGroupsBundle;
+}
+
+function adminGroupStatusHtml_(enabled) {
+  return `
+    <span class="calendar-admin-badge ${enabled ? 'is-enabled' : 'is-disabled'}">
+      <i class="fa-solid ${enabled ? 'fa-circle-check' : 'fa-circle-pause'}"></i>
+      ${enabled ? 'Enabled' : 'Hidden'}
+    </span>
+  `;
+}
+
+function renderAdminGroups_() {
+  const tbody = document.getElementById('adminGroupsBody');
+  const countEl = document.getElementById('adminGroupsCount');
+  if (!tbody) return;
+
+  const all = adminGroupsBundle_().groups;
+  const query = String(document.getElementById('adminGroupsSearch')?.value || '').trim().toLowerCase();
+  const rows = all.filter(group => {
+    if (!query) return true;
+    return [group.name, group.code, group.updatedBy]
+      .some(value => String(value || '').toLowerCase().includes(query));
+  });
+
+  if (countEl) countEl.textContent = `${all.length} group${all.length === 1 ? '' : 's'}`;
+  if (!rows.length) {
+    tbody.innerHTML = `
+      <tr class="groups-admin-empty">
+        <td colspan="6"><i class="fa-solid fa-people-group"></i><span>No groups found.</span></td>
+      </tr>
+    `;
+    return;
+  }
+
+  tbody.innerHTML = rows.map(group => {
+    const memberCount = Number(group.memberCount || 0);
+    return `
+      <tr data-group-id="${escapeAttr(group.id || '')}"${group.enabled === false ? ' class="is-disabled"' : ''}>
+        <td>${memberGroupBadgeHtml_(group, { compact: true })}</td>
+        <td>
+          <div class="groups-admin-name">
+            <strong>${escapeHtml_(group.name || '')}</strong>
+            <small>${escapeHtml_(group.code || '')}</small>
+          </div>
+        </td>
+        <td>${memberCount.toLocaleString('en-US')}</td>
+        <td>${adminGroupStatusHtml_(group.enabled !== false)}</td>
+        <td>${escapeHtml_(fmtDateTimeShort(group.updatedAt) || '—')}</td>
+        <td>
+          <div class="groups-admin-row-actions">
+            <button type="button" class="groups-admin-action" data-group-action="edit" title="Edit group" aria-label="Edit group">
+              <i class="fa-solid fa-pen"></i>
+            </button>
+            <button type="button" class="groups-admin-action is-delete" data-group-action="delete" title="Delete group" aria-label="Delete group">
+              <i class="fa-solid fa-trash"></i>
+            </button>
+          </div>
+        </td>
+      </tr>
+    `;
+  }).join('');
+}
+
+function renderAdminGroupMembers_() {
+  const tbody = document.getElementById('adminGroupMembersBody');
+  const countEl = document.getElementById('adminGroupMembersCount');
+  if (!tbody) return;
+
+  const all = adminGroupsBundle_().members;
+  const assigned = all.filter(member => !!member.groupId).length;
+  const query = String(document.getElementById('adminGroupMembersSearch')?.value || '').trim().toLowerCase();
+  const rows = all.filter(member => {
+    if (!query) return true;
+    const group = member.group || {};
+    return [member.name, member.email, group.name, group.code]
+      .some(value => String(value || '').toLowerCase().includes(query));
+  });
+
+  if (countEl) {
+    countEl.textContent = `${all.length} member${all.length === 1 ? '' : 's'} · ${assigned} assigned`;
+  }
+  if (!rows.length) {
+    tbody.innerHTML = `
+      <tr class="groups-admin-empty">
+        <td colspan="5"><i class="fa-solid fa-address-book"></i><span>No members found.</span></td>
+      </tr>
+    `;
+    return;
+  }
+
+  tbody.innerHTML = rows.map(member => {
+    const hasGroup = !!member.groupId;
+    return `
+      <tr data-member-email="${escapeAttr(member.email || '')}">
+        <td>
+          <div class="groups-member-identity">
+            <span class="groups-member-avatar">${escapeHtml_(initials(member.name, member.email))}</span>
+            <strong>${escapeHtml_(member.name || member.email || '')}</strong>
+          </div>
+        </td>
+        <td>${escapeHtml_(member.email || '')}</td>
+        <td>${hasGroup ? memberGroupBadgeHtml_(member.group, { compact: true }) : '<span class="member-group-unassigned">Unassigned</span>'}</td>
+        <td>${escapeHtml_(fmtDateTimeShort(member.updatedAt) || '—')}</td>
+        <td>
+          <div class="groups-admin-row-actions">
+            <button type="button" class="groups-admin-action" data-member-action="assign" title="${hasGroup ? 'Change group' : 'Assign group'}" aria-label="${hasGroup ? 'Change group' : 'Assign group'}">
+              <i class="fa-solid ${hasGroup ? 'fa-pen' : 'fa-user-plus'}"></i>
+            </button>
+            ${hasGroup ? `
+              <button type="button" class="groups-admin-action is-delete" data-member-action="remove" title="Remove group assignment" aria-label="Remove group assignment">
+                <i class="fa-solid fa-link-slash"></i>
+              </button>
+            ` : ''}
+          </div>
+        </td>
+      </tr>
+    `;
+  }).join('');
+}
+
+function getAdminGroupModal_() {
+  if (!window.__adminGroupModalInstance) {
+    const el = document.getElementById('adminGroupModal');
+    if (!el || !window.bootstrap || !bootstrap.Modal) return null;
+    window.__adminGroupModalInstance = new bootstrap.Modal(el);
+  }
+  return window.__adminGroupModalInstance;
+}
+
+function getAdminGroupMemberModal_() {
+  if (!window.__adminGroupMemberModalInstance) {
+    const el = document.getElementById('adminGroupMemberModal');
+    if (!el || !window.bootstrap || !bootstrap.Modal) return null;
+    window.__adminGroupMemberModalInstance = new bootstrap.Modal(el);
+  }
+  return window.__adminGroupMemberModalInstance;
+}
+
+function adminGroupCodeFromName_(name) {
+  const words = String(name || '').toUpperCase().match(/[A-Z0-9]+/g) || [];
+  const code = words.length > 1
+    ? words.map(word => word.charAt(0)).join('')
+    : (words[0] || 'GROUP');
+  return code.slice(0, 12);
+}
+
+function updateAdminGroupBadgePreview_() {
+  const preview = document.getElementById('adminGroupBadgePreview');
+  if (!preview) return;
+  preview.innerHTML = memberGroupBadgeHtml_({
+    name: document.getElementById('adminGroupName')?.value || 'New Group',
+    code: document.getElementById('adminGroupCode')?.value || 'GROUP',
+    color: document.getElementById('adminGroupColor')?.value || '#2563EB',
+    icon: document.getElementById('adminGroupIcon')?.value || 'fa-people-group'
+  });
+}
+
+function openAdminGroupModal_(group) {
+  const item = group || {};
+  const isEdit = !!item.id;
+  document.getElementById('adminGroupId').value = item.id || '';
+  document.getElementById('adminGroupName').value = item.name || '';
+  document.getElementById('adminGroupCode').value = item.code || '';
+  document.getElementById('adminGroupColor').value = String(item.color || '#2563EB').toLowerCase();
+  document.getElementById('adminGroupIcon').value = item.icon || 'fa-people-group';
+  document.getElementById('adminGroupEnabled').checked = isEdit ? item.enabled !== false : true;
+  document.getElementById('adminGroupModalTitle').innerHTML = `
+    <i class="fa-solid fa-people-group"></i>
+    ${isEdit ? 'Edit Group' : 'New Group'}
+  `;
+  document.getElementById('adminGroupModalSubtitle').textContent = isEdit
+    ? 'Update this member group badge.'
+    : 'Create a member group badge.';
+  document.getElementById('adminGroupCode').dataset.manual = isEdit ? 'true' : 'false';
+  updateAdminGroupBadgePreview_();
+  getAdminGroupModal_()?.show();
+}
+
+function populateAdminGroupMemberOptions_() {
+  const bundle = adminGroupsBundle_();
+  const select = document.getElementById('adminGroupMemberGroup');
+  const datalist = document.getElementById('adminGroupMemberSuggestions');
+  if (select) {
+    select.innerHTML = '<option value="">Choose a group</option>' + bundle.groups.map(group => `
+      <option value="${escapeAttr(group.id || '')}">${escapeHtml_(group.name || '')}${group.enabled === false ? ' (hidden)' : ''}</option>
+    `).join('');
+  }
+  if (datalist) {
+    datalist.innerHTML = bundle.members.map(member => `
+      <option value="${escapeAttr(member.email || '')}">${escapeHtml_(member.name || '')}</option>
+    `).join('');
+  }
+}
+
+function openAdminGroupMemberModal_(member) {
+  const groups = adminGroupsBundle_().groups;
+  if (!groups.length) {
+    safeToast('Create a group before assigning members.', 'warning');
+    return;
+  }
+
+  const item = member || {};
+  const isEdit = !!item.email;
+  populateAdminGroupMemberOptions_();
+  const emailEl = document.getElementById('adminGroupMemberEmail');
+  emailEl.value = item.email || '';
+  emailEl.disabled = isEdit;
+  document.getElementById('adminGroupMemberName').value = item.name || '';
+  document.getElementById('adminGroupMemberGroup').value = item.groupId || '';
+  document.getElementById('adminGroupMemberMode').value = isEdit ? 'edit' : 'add';
+  document.getElementById('adminGroupMemberModalTitle').innerHTML = `
+    <i class="fa-solid fa-user-tag"></i>
+    ${isEdit ? 'Change Member Group' : 'Assign Member'}
+  `;
+  getAdminGroupMemberModal_()?.show();
+}
+
+async function refreshMemberGroupConsumers_() {
+  invalidateGasCache_('starsGetLeaderboard', {});
+  await initDashboardProfile({ force: true });
+}
+
+async function saveAdminGroup_() {
+  const payload = {
+    id: document.getElementById('adminGroupId').value || '',
+    name: String(document.getElementById('adminGroupName').value || '').trim(),
+    code: String(document.getElementById('adminGroupCode').value || '').trim().toUpperCase(),
+    color: document.getElementById('adminGroupColor').value || '#2563EB',
+    icon: document.getElementById('adminGroupIcon').value || 'fa-people-group',
+    enabled: !!document.getElementById('adminGroupEnabled').checked
+  };
+  if (!payload.name || !payload.code) {
+    safeToast('Group name and badge code are required.', 'warning');
+    return;
+  }
+
+  try {
+    showOverlay(true);
+    const res = await gas('starsGroupsSave', payload);
+    setAdminGroupsBundle_(res);
+    getAdminGroupModal_()?.hide();
+    await refreshMemberGroupConsumers_();
+    safeToast('Group saved.', 'success');
+  } catch (err) {
+    console.error('[saveAdminGroup_]', err);
+    safeToast(err.message || 'Failed to save group.', 'danger');
+  } finally {
+    showOverlay(false);
+  }
+}
+
+async function deleteAdminGroup_(group) {
+  if (!group || !group.id) return;
+  const memberCount = Number(group.memberCount || 0);
+  const ok = await appConfirm(`Delete ${group.name}?`, {
+    title: 'Delete Group',
+    meta: memberCount ? `${memberCount} member assignment${memberCount === 1 ? '' : 's'} will be removed.` : '',
+    okText: 'Delete',
+    danger: true
+  });
+  if (!ok) return;
+
+  try {
+    showOverlay(true);
+    const res = await gas('starsGroupsDelete', { id: group.id });
+    setAdminGroupsBundle_(res);
+    await refreshMemberGroupConsumers_();
+    safeToast('Group deleted.', 'success');
+  } catch (err) {
+    console.error('[deleteAdminGroup_]', err);
+    safeToast(err.message || 'Failed to delete group.', 'danger');
+  } finally {
+    showOverlay(false);
+  }
+}
+
+async function saveAdminGroupMember_() {
+  const email = String(document.getElementById('adminGroupMemberEmail').value || '').trim().toLowerCase();
+  const name = String(document.getElementById('adminGroupMemberName').value || '').trim();
+  const groupId = document.getElementById('adminGroupMemberGroup').value || '';
+  if (!email || !groupId) {
+    safeToast('Member email and group are required.', 'warning');
+    return;
+  }
+
+  try {
+    showOverlay(true);
+    const res = await gas('starsGroupMemberAssign', { email, name, groupId });
+    setAdminGroupsBundle_(res);
+    getAdminGroupMemberModal_()?.hide();
+    await refreshMemberGroupConsumers_();
+    safeToast('Member group updated.', 'success');
+  } catch (err) {
+    console.error('[saveAdminGroupMember_]', err);
+    safeToast(err.message || 'Failed to assign member group.', 'danger');
+  } finally {
+    showOverlay(false);
+  }
+}
+
+async function removeAdminGroupMember_(member) {
+  if (!member || !member.email || !member.groupId) return;
+  const ok = await appConfirm(`Remove ${member.name || member.email} from this group?`, {
+    title: 'Remove Group Assignment',
+    okText: 'Remove',
+    danger: true
+  });
+  if (!ok) return;
+
+  try {
+    showOverlay(true);
+    const res = await gas('starsGroupMemberRemove', { email: member.email });
+    setAdminGroupsBundle_(res);
+    await refreshMemberGroupConsumers_();
+    safeToast('Group assignment removed.', 'success');
+  } catch (err) {
+    console.error('[removeAdminGroupMember_]', err);
+    safeToast(err.message || 'Failed to remove group assignment.', 'danger');
+  } finally {
+    showOverlay(false);
+  }
+}
+
+async function refreshAdminGroups_(opts = {}) {
+  const overlay = opts.overlay !== false;
+  const toast = opts.toast !== false;
+  const force = !!opts.force;
+  const section = document.getElementById('admin-groups');
+  if (!force && section && !isVisible_(section)) return null;
+
+  if (overlay) showOverlay(true);
+  try {
+    const bundle = await gas('starsGroupsAdminBundle');
+    setAdminGroupsBundle_(bundle);
+    if (toast) safeToast('Groups refreshed.', 'success');
+    return bundle;
+  } catch (err) {
+    console.error('[refreshAdminGroups_]', err);
+    if (toast) safeToast(err.message || 'Failed to refresh groups.', 'danger');
+    throw err;
+  } finally {
+    if (overlay) showOverlay(false);
+  }
+}
+
+function wireAdminGroupsEventsOnce_() {
+  if (window.__adminGroupsWired) return;
+  window.__adminGroupsWired = true;
+
+  document.getElementById('adminGroupsSearch')?.addEventListener('input', renderAdminGroups_);
+  document.getElementById('adminGroupMembersSearch')?.addEventListener('input', renderAdminGroupMembers_);
+  document.getElementById('adminGroupsRefreshBtn')?.addEventListener('click', () => {
+    refreshAdminGroups_({ force: true });
+  });
+  document.getElementById('adminGroupAddBtn')?.addEventListener('click', () => openAdminGroupModal_(null));
+  document.getElementById('adminGroupAssignBtn')?.addEventListener('click', () => openAdminGroupMemberModal_(null));
+
+  const groupForm = document.getElementById('adminGroupForm');
+  groupForm?.addEventListener('submit', event => {
+    event.preventDefault();
+    saveAdminGroup_();
+  });
+  ['adminGroupName', 'adminGroupCode', 'adminGroupColor', 'adminGroupIcon'].forEach(id => {
+    document.getElementById(id)?.addEventListener('input', updateAdminGroupBadgePreview_);
+    document.getElementById(id)?.addEventListener('change', updateAdminGroupBadgePreview_);
+  });
+  document.getElementById('adminGroupName')?.addEventListener('input', event => {
+    const codeEl = document.getElementById('adminGroupCode');
+    if (codeEl && codeEl.dataset.manual !== 'true') {
+      codeEl.value = adminGroupCodeFromName_(event.target.value);
+      updateAdminGroupBadgePreview_();
+    }
+  });
+  document.getElementById('adminGroupCode')?.addEventListener('input', event => {
+    event.target.dataset.manual = event.target.value ? 'true' : 'false';
+    event.target.value = event.target.value.toUpperCase().replace(/[^A-Z0-9_-]/g, '').slice(0, 12);
+    updateAdminGroupBadgePreview_();
+  });
+
+  document.getElementById('adminGroupMemberForm')?.addEventListener('submit', event => {
+    event.preventDefault();
+    saveAdminGroupMember_();
+  });
+  document.getElementById('adminGroupMemberEmail')?.addEventListener('change', event => {
+    const email = String(event.target.value || '').trim().toLowerCase();
+    const member = adminGroupsBundle_().members.find(item => String(item.email || '').toLowerCase() === email);
+    if (member) document.getElementById('adminGroupMemberName').value = member.name || '';
+  });
+
+  document.getElementById('adminGroupsBody')?.addEventListener('click', event => {
+    const button = event.target.closest('[data-group-action]');
+    const row = button && button.closest('[data-group-id]');
+    if (!button || !row) return;
+    const group = adminGroupById_(row.dataset.groupId);
+    if (!group) return;
+    if (button.dataset.groupAction === 'edit') openAdminGroupModal_(group);
+    if (button.dataset.groupAction === 'delete') deleteAdminGroup_(group);
+  });
+
+  document.getElementById('adminGroupMembersBody')?.addEventListener('click', event => {
+    const button = event.target.closest('[data-member-action]');
+    const row = button && button.closest('[data-member-email]');
+    if (!button || !row) return;
+    const email = String(row.dataset.memberEmail || '').toLowerCase();
+    const member = adminGroupsBundle_().members.find(item => String(item.email || '').toLowerCase() === email);
+    if (!member) return;
+    if (button.dataset.memberAction === 'assign') openAdminGroupMemberModal_(member);
+    if (button.dataset.memberAction === 'remove') removeAdminGroupMember_(member);
+  });
+}
+</script>

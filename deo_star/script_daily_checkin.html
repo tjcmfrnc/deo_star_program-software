@@ -1,0 +1,310 @@
+<script>
+async function showDashboard() {
+  document.getElementById('viewDashboard').style.display = '';
+  // await initDashboardProfile();
+  await initDashboardProfile({ force: true });
+
+}
+
+if (!window.__starsBootWired) {
+  window.__starsBootWired = true;
+
+  window.addEventListener('load', () => {
+    if (window.XSAuth && window.XSAuth.isSignedIn()) {
+      initDashboardProfile();
+    }
+  });
+}
+
+function renderDailyCardFromStatus(status, options) {
+  const card      = document.getElementById('dailyCard');
+  const btn       = document.getElementById('dailyCheckinBtn');
+  const statusEl  = document.getElementById('dailyStatusText');
+  const streakEl  = document.getElementById('dailyStreakCount');
+  const windowEl  = document.getElementById('dailyWindowText');
+
+  if (!card) return;
+
+  status  = status || {};
+  options = options || {};
+
+  const checkedToday  = !!status.checkedToday;
+  const currentStreak = Number(status.currentStreak || 0);
+  const longestStreak = Number(status.longestStreak || 0);
+  const today         = status.today || status.lastCheckDate || '';
+  const dailyStars    = Number(options.dailyStars || 0);
+
+  // weekend flag from API
+  // const isWeekend = !!status.weekend;
+  const isWeekend = !!status.weekend;
+  const isHoliday = !!status.holiday;
+  const isCompanyClosure = !!status.companyClosure;
+  const isNonWorkingDay = !!status.nonWorkingDay;
+  const calendarDay = status.calendarDay || {};
+
+  if (streakEl) {
+    streakEl.textContent = currentStreak;
+  }
+
+  if (windowEl) {
+    if (today) {
+      const short = fmtDateShort(today);
+      windowEl.textContent = `Today • ${short}`;
+    } else {
+      windowEl.textContent = 'Today';
+    }
+  }
+
+  if (btn) {
+    let baseLabel;
+    let bonusPart = '';
+
+    // if (isWeekend) {
+    //   // Weekend label, no stars text
+    //   baseLabel = 'Weekend';
+    // } else {
+    //   baseLabel = checkedToday ? 'Checked in' : 'Check in';
+    //   bonusPart = dailyStars ? `&nbsp;+${dailyStars}★` : '';
+    // }
+
+    if (isNonWorkingDay) {
+      baseLabel = isHoliday
+        ? 'Holiday'
+        : (isCompanyClosure ? 'Company closure' : (isWeekend ? 'Weekend' : 'Login paused'));
+    } else {
+      baseLabel = checkedToday ? 'Checked in' : 'Check in';
+      bonusPart = dailyStars ? `&nbsp;+${dailyStars}★` : '';
+    }
+
+    btn.innerHTML = `
+      <span class="daily-btn-label">${baseLabel}${bonusPart}</span>
+      <span class="daily-btn-pulse"></span>
+    `;
+
+    // Disable on weekends OR if already checked in
+    // btn.disabled = isWeekend || !!checkedToday;
+    btn.disabled = isNonWorkingDay || !!checkedToday;
+  }
+
+  // ===== ENHANCED STATUS MESSAGES =====
+  if (statusEl) {
+    if (isNonWorkingDay) {
+      const iconClass = isHoliday || isCompanyClosure
+        ? 'fa-solid fa-calendar-day daily-status-icon weekend'
+        : 'fa-solid fa-calendar-week daily-status-icon weekend';
+      const titleText = String(calendarDay.name || (
+        isHoliday ? 'Holiday' : (isCompanyClosure ? 'Company Closure' : 'Weekend')
+      ));
+      const bodyText = 'Daily check-in is paused for this date, and your streak is protected.';
+
+      statusEl.innerHTML = `
+        <div class="daily-status-content weekend">
+          <i class="${iconClass}"></i>
+          <div class="daily-status-text">
+            <strong>${escapeHtml_(titleText)}</strong>
+            <span>${escapeHtml_(bodyText)}</span>
+          </div>
+        </div>
+      `;
+    } else if (checkedToday) {
+      if (longestStreak && currentStreak === longestStreak && currentStreak > 7) {
+        // ACHIEVEMENT: Longest streak matched
+        statusEl.innerHTML = `
+          <div class="daily-status-content achievement">
+            <div class="daily-trophy-wrap">
+              <i class="fa-solid fa-trophy daily-status-icon trophy"></i>
+              <div class="trophy-glow"></div>
+            </div>
+            <div class="daily-status-text">
+              <div class="achievement-badge">
+                <i class="fa-solid fa-star"></i>
+                <span>Personal Best!</span>
+              </div>
+              <strong>You're on fire!</strong>
+              <span>You've matched your longest streak of <strong class="streak-number">${longestStreak} days</strong> Keep it up tomorrow!</span>
+            </div>
+          </div>
+        `;
+      } else {
+        // Regular check-in success
+        statusEl.innerHTML = `
+          <div class="daily-status-content success">
+            <i class="fa-solid fa-circle-check daily-status-icon success"></i>
+            <div class="daily-status-text">
+              <strong>All set for today!</strong>
+              <span>Come back tomorrow to keep your ${currentStreak > 0 ? currentStreak + '-day' : ''} streak alive.</span>
+            </div>
+          </div>
+        `;
+      }
+    } else {
+      // Not checked in yet
+      statusEl.innerHTML = `
+        <div class="daily-status-content pending">
+          <i class="fa-solid fa-clock daily-status-icon pending"></i>
+          <div class="daily-status-text">
+            <strong>Don't forget!</strong>
+            <span>Check in today to ${currentStreak > 0 ? 'continue your ' + currentStreak + '-day streak' : 'start your streak'}.</span>
+          </div>
+        </div>
+      `;
+    }
+  }
+
+
+  card.classList.remove('daily-card--ready', 'daily-card--done', 'daily-card--disabled');
+  card.classList.add(
+    isNonWorkingDay
+      ? 'daily-card--disabled'
+      : (checkedToday ? 'daily-card--done' : 'daily-card--ready')
+  );
+}
+
+
+
+async function refreshDailyStatus(options) {
+  const btn      = document.getElementById('dailyCheckinBtn');
+  const statusEl = document.getElementById('dailyStatusText');
+
+  options = options || {};
+  let status = null;
+  let raw    = null;
+
+  try {
+    if (btn) btn.disabled = true;
+
+    raw = await gas('starsGetDailyStatus');
+    if (!raw) {
+      throw new Error('starsGetDailyStatus returned nothing');
+    }
+
+    // Accept multiple shapes:
+    // 1) plain object: { today, checkedToday, currentStreak, ... }
+    if (raw.today || raw.currentStreak !== undefined || raw.checkedToday !== undefined) {
+      status = raw;
+    }
+    // 2) { ok:true, data:{...} }
+    else if (raw.ok && raw.data) {
+      status = raw.data;
+    }
+    // 3) { ok:true, status:{...} }
+    else if (raw.ok && raw.status) {
+      status = raw.status;
+    }
+    // 4) { status:{ today, ... } } (no ok)
+    else if (raw.status && (raw.status.today || raw.status.currentStreak !== undefined)) {
+      status = raw.status;
+    }
+
+    // If backend explicitly says ok:false, surface its error message if present
+    if (!status) {
+      if (raw.ok === false && raw.error && raw.error.message) {
+        throw new Error(raw.error.message);
+      }
+      throw new Error('Failed to load daily status');
+    }
+
+    renderDailyCardFromStatus(status, options);
+  } catch (err) {
+    console.error('[refreshDailyStatus] error', err, 'raw=', raw);
+    if (statusEl) {
+      statusEl.textContent = 'Unable to load daily status.';
+    }
+    safeToast(err.message || 'Failed to load daily status', 'danger');
+    } finally {
+    const isNonWorkingDay = status && status.nonWorkingDay;
+    if (btn && (!status || (!status.checkedToday && !isNonWorkingDay))) {
+      btn.disabled = false;
+    }
+  }
+}
+
+
+function bindDailyCard(bundle) {
+  const card = document.getElementById('dailyCard');
+  if (!card) return;
+
+  const btn = document.getElementById('dailyCheckinBtn');
+
+  // ---- dailyStars: how many stars a check-in gives ----
+  const dailyStars = Number(
+    (bundle.stars && bundle.stars.dailyStars) ||
+    0
+  );
+
+  // ---- Normalize daily shape from backend, IF present ----
+  let daily = bundle.daily;
+
+  if (daily && typeof daily === 'object') {
+    // Wrapped shapes: { ok:true, data:{...} } or { ok:true, status:{...} }
+    if (daily.ok && (daily.data || daily.status)) {
+      daily = daily.data || daily.status;
+    }
+  }
+
+  // Decide what to do:
+  //  - If we have a proper status object from bundle.daily, use it.
+  //  - Otherwise, call starsGetDailyStatus via refreshDailyStatus.
+  if (
+    daily &&
+    (daily.today ||
+     daily.currentStreak !== undefined ||
+     daily.checkedToday !== undefined)
+  ) {
+    // Bundle already has valid data
+    renderDailyCardFromStatus(daily, { dailyStars });
+  } else {
+    // No usable bundle.daily → ask backend directly
+    refreshDailyStatus({ dailyStars });
+  }
+
+  // ---- Wire click handler ONCE (unchanged) ----
+  if (btn && !btn.__wiredDaily) {
+    btn.__wiredDaily = true;
+
+    btn.addEventListener('click', async () => {
+      if (btn.disabled) return;
+
+      try { showOverlay(true); } catch (e) {}
+
+      try {
+        const res = await gas('starsDailyCheckIn', {});
+
+        if (!res || res.ok === false) {
+          const msg =
+            (res && res.error && res.error.message) ||
+            'Daily check-in failed.';
+          throw new Error(msg);
+        }
+
+        const awarded = Number(
+          res.stars ||
+          (res.entry && res.entry.stars) ||
+          (res.daily && res.daily.stars) ||
+          0
+        );
+
+        if (awarded > 0) {
+          safeToast(`Daily check-in complete! +${awarded}★`, 'success');
+        } else {
+          safeToast('Daily check-in complete!', 'success');
+        }
+
+        // Re-fetch only the daily status from backend
+        await refreshDailyStatus({ dailyStars });
+
+        // Refresh full profile (balance, ledger, etc.)
+        // await initDashboardProfile();
+        await initDashboardProfile({ force: true });
+
+
+      } catch (err) {
+        console.error('[dailyCheckin click]', err);
+        safeToast(err.message || 'Failed to complete daily check-in', 'danger');
+      } finally {
+        try { showOverlay(false); } catch (e) {}
+      }
+    });
+  }
+}
+</script>

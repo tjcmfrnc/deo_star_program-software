@@ -1,0 +1,71 @@
+  <!-- Admin Calendar: Add / Edit Date Modal -->
+  <div class="modal fade admin-calendar-modal" id="adminCalendarModal" tabindex="-1" aria-hidden="true">
+    <div class="modal-dialog modal-dialog-centered modal-lg">
+      <div class="modal-content">
+        <div class="modal-header">
+          <div>
+            <h5 class="modal-title" id="adminCalendarModalTitle">
+              <i class="fa-regular fa-calendar-plus"></i>
+              Add Calendar Date
+            </h5>
+            <small class="d-block mt-1" id="adminCalendarModalSubtitle">Configure company operation and daily-login behavior.</small>
+          </div>
+          <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
+        </div>
+
+        <form id="adminCalendarForm" autocomplete="off">
+          <div class="modal-body">
+            <input type="hidden" id="adminCalendarOriginalDate" value="">
+            <div class="row g-3">
+              <div class="col-md-5">
+                <label class="form-label" for="adminCalendarDate">Date <span class="text-danger">*</span></label>
+                <input type="date" class="form-control" id="adminCalendarDate" required>
+              </div>
+
+              <div class="col-md-7">
+                <label class="form-label" for="adminCalendarName">Label <span class="text-danger">*</span></label>
+                <input type="text" class="form-control" id="adminCalendarName" maxlength="100" required placeholder="Holiday or operation label">
+              </div>
+
+              <div class="col-md-6">
+                <label class="form-label" for="adminCalendarType">Company operation</label>
+                <select class="form-select" id="adminCalendarType">
+                  <option value="Holiday">Holiday</option>
+                  <option value="Company Closure">Company closure</option>
+                  <option value="Operating Day">Special operating day</option>
+                </select>
+              </div>
+
+              <div class="col-md-6">
+                <label class="form-label" for="adminCalendarLoginRule">Daily login rule</label>
+                <select class="form-select" id="adminCalendarLoginRule">
+                  <option value="Paused">Paused, streak protected</option>
+                  <option value="Open">Open, streak required</option>
+                </select>
+              </div>
+
+              <div class="col-12">
+                <label class="form-label" for="adminCalendarNotes">Notes</label>
+                <textarea class="form-control" id="adminCalendarNotes" rows="3" maxlength="500" placeholder="Optional internal or member-facing context"></textarea>
+              </div>
+
+              <div class="col-12 admin-calendar-enabled-field">
+                <div class="form-check form-switch">
+                  <input class="form-check-input" type="checkbox" role="switch" id="adminCalendarEnabled" checked>
+                  <label class="form-check-label" for="adminCalendarEnabled">Enable this date rule</label>
+                </div>
+              </div>
+            </div>
+          </div>
+
+          <div class="modal-footer">
+            <button type="button" class="btn btn-light" data-bs-dismiss="modal">Cancel</button>
+            <button type="submit" class="btn btn-primary" id="adminCalendarSaveBtn">
+              <i class="fa-solid fa-floppy-disk"></i>
+              Save Date
+            </button>
+          </div>
+        </form>
+      </div>
+    </div>
+  </div>

@@ -1,0 +1,389 @@
+<style>
+/* ===================================
+   MEMBER GROUPS
+   =================================== */
+body.page-dashboard .profile-group-badge-slot {
+  display: flex;
+  justify-content: center;
+  margin-top: 14px;
+  min-height: 28px;
+}
+
+body.page-dashboard .profile-group-badge-slot[hidden] {
+  display: none;
+}
+
+body.page-dashboard .member-group-badge {
+  --member-group-color: #2563eb;
+  align-items: center;
+  background: color-mix(in srgb, var(--member-group-color) 14%, #ffffff);
+  border: 1px solid color-mix(in srgb, var(--member-group-color) 48%, #ffffff);
+  border-radius: 999px;
+  color: color-mix(in srgb, var(--member-group-color) 72%, #111827);
+  display: inline-flex;
+  font-size: 12px;
+  font-weight: 800;
+  gap: 7px;
+  line-height: 1;
+  max-width: 100%;
+  min-height: 28px;
+  padding: 6px 10px;
+  vertical-align: middle;
+  white-space: nowrap;
+}
+
+body.page-dashboard .member-group-badge i {
+  color: var(--member-group-color);
+  flex: 0 0 auto;
+  font-size: 12px;
+}
+
+body.page-dashboard .member-group-badge span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+body.page-dashboard .member-group-badge.is-compact {
+  font-size: 10px;
+  gap: 5px;
+  min-height: 22px;
+  padding: 4px 7px;
+}
+
+body.page-dashboard .member-group-badge.is-compact i {
+  font-size: 10px;
+}
+
+body.page-dashboard .user-card .member-group-badge {
+  background: color-mix(in srgb, var(--member-group-color) 18%, #ffffff);
+  border-color: rgba(255, 255, 255, 0.72);
+  box-shadow: 0 4px 14px rgba(15, 23, 42, 0.18);
+}
+
+body.page-dashboard .leaderboard-member-name-line {
+  min-width: 0;
+}
+
+body.page-dashboard .podium-info .leaderboard-member-name-line {
+  display: grid;
+  gap: 6px;
+  grid-template-rows: 56px 22px;
+  justify-items: center;
+  max-width: 210px;
+  width: 210px;
+}
+
+body.page-dashboard .podium-info {
+  max-width: 210px;
+  width: 210px;
+}
+
+body.page-dashboard .leaderboard-member-name-slot {
+  min-width: 0;
+}
+
+body.page-dashboard .podium-info .leaderboard-member-name-slot {
+  align-items: center;
+  display: flex;
+  height: 56px;
+  justify-content: center;
+  width: 100%;
+}
+
+body.page-dashboard .podium-info .podium-name {
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  display: -webkit-box;
+  line-height: 1.35;
+  margin-bottom: 0;
+  max-height: 2.7em;
+  max-width: 100%;
+  overflow: hidden;
+  overflow-wrap: anywhere;
+  text-align: center;
+}
+
+body.page-dashboard .leaderboard-member-group-slot {
+  align-items: center;
+  display: flex;
+  justify-content: center;
+  min-width: 0;
+}
+
+body.page-dashboard .podium-info .leaderboard-member-group-slot {
+  height: 22px;
+  width: 100%;
+}
+
+body.page-dashboard .podium-info .leaderboard-member-group-slot:empty {
+  visibility: hidden;
+}
+
+body.page-dashboard .podium-info .podium-username {
+  margin-top: 8px;
+}
+
+body.page-dashboard .list-info .leaderboard-member-name-line {
+  align-items: center;
+  display: grid;
+  gap: 8px;
+  grid-template-columns: minmax(0, 1fr) auto;
+  width: 100%;
+}
+
+body.page-dashboard .list-info .list-name {
+  margin-bottom: 0;
+  overflow-wrap: anywhere;
+}
+
+body.page-dashboard .list-info .leaderboard-member-group-slot {
+  justify-self: end;
+}
+
+body.page-dashboard .list-info .leaderboard-member-group-slot:empty {
+  display: none;
+}
+
+body.page-dashboard .groups-admin-toolbar,
+body.page-dashboard .groups-admin-actions,
+body.page-dashboard .groups-admin-member-tools,
+body.page-dashboard .groups-admin-block-header {
+  align-items: center;
+  display: flex;
+  gap: 10px;
+}
+
+body.page-dashboard .groups-admin-toolbar,
+body.page-dashboard .groups-admin-block-header {
+  justify-content: space-between;
+}
+
+body.page-dashboard .groups-admin-toolbar {
+  flex-wrap: wrap;
+  margin: 12px 0 18px;
+}
+
+body.page-dashboard .groups-admin-search {
+  max-width: 360px;
+}
+
+body.page-dashboard .groups-admin-block {
+  border-top: 1px solid #e2e8f0;
+  padding: 18px 0 22px;
+}
+
+body.page-dashboard .groups-admin-block + .groups-admin-block {
+  margin-top: 6px;
+}
+
+body.page-dashboard .groups-admin-block-header {
+  margin-bottom: 12px;
+}
+
+body.page-dashboard .groups-admin-block-header h3 {
+  align-items: center;
+  color: #111827;
+  display: flex;
+  font-size: 16px;
+  font-weight: 800;
+  gap: 8px;
+  margin: 0;
+}
+
+body.page-dashboard .groups-admin-block-header h3 i {
+  color: #002395;
+}
+
+body.page-dashboard .groups-admin-member-header > div:first-child {
+  align-items: center;
+  display: flex;
+  gap: 12px;
+}
+
+body.page-dashboard .groups-admin-member-search {
+  min-width: 260px;
+}
+
+body.page-dashboard .groups-admin-table-wrap {
+  background: #ffffff;
+  border: 1px solid #e2e8f0;
+  border-radius: 8px;
+  overflow-x: auto;
+}
+
+body.page-dashboard .groups-admin-table {
+  min-width: 760px;
+}
+
+body.page-dashboard .groups-admin-table tr.is-disabled {
+  opacity: 0.64;
+}
+
+body.page-dashboard .groups-admin-name,
+body.page-dashboard .groups-member-identity {
+  align-items: center;
+  display: flex;
+  gap: 10px;
+}
+
+body.page-dashboard .groups-admin-name {
+  align-items: flex-start;
+  flex-direction: column;
+  gap: 2px;
+}
+
+body.page-dashboard .groups-admin-name strong,
+body.page-dashboard .groups-member-identity strong {
+  color: #111827;
+  font-size: 13px;
+}
+
+body.page-dashboard .groups-admin-name small {
+  color: #64748b;
+  font-size: 11px;
+}
+
+body.page-dashboard .groups-member-avatar {
+  align-items: center;
+  aspect-ratio: 1;
+  background: #002395;
+  border-radius: 50%;
+  color: #ffffff;
+  display: inline-flex;
+  flex: 0 0 34px;
+  font-size: 12px;
+  font-weight: 800;
+  justify-content: center;
+  width: 34px;
+}
+
+body.page-dashboard .member-group-unassigned {
+  color: #64748b;
+  font-size: 12px;
+  font-weight: 700;
+}
+
+body.page-dashboard .groups-admin-row-actions {
+  display: flex;
+  gap: 6px;
+  justify-content: flex-end;
+}
+
+body.page-dashboard .groups-admin-action {
+  align-items: center;
+  background: #ffffff;
+  border: 1px solid #cbd5e1;
+  border-radius: 50%;
+  color: #475569;
+  cursor: pointer;
+  display: inline-flex;
+  height: 32px;
+  justify-content: center;
+  transition: background 0.2s ease, border-color 0.2s ease, color 0.2s ease;
+  width: 32px;
+}
+
+body.page-dashboard .groups-admin-action:hover {
+  background: #eef2ff;
+  border-color: #818cf8;
+  color: #002395;
+}
+
+body.page-dashboard .groups-admin-action.is-delete:hover {
+  background: #fef2f2;
+  border-color: #fca5a5;
+  color: #b91c1c;
+}
+
+body.page-dashboard .groups-admin-empty td {
+  color: #64748b;
+  padding: 34px 16px;
+  text-align: center;
+}
+
+body.page-dashboard .groups-admin-empty i,
+body.page-dashboard .groups-admin-empty span {
+  display: block;
+}
+
+body.page-dashboard .groups-admin-empty i {
+  color: #94a3b8;
+  font-size: 24px;
+  margin-bottom: 8px;
+}
+
+body.page-dashboard .admin-group-preview-panel {
+  align-items: center;
+  background: #f8fafc;
+  border: 1px solid #dbe3ee;
+  border-radius: 8px;
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  justify-content: center;
+  min-height: 124px;
+  padding: 18px;
+}
+
+body.page-dashboard .admin-group-preview-label {
+  color: #64748b;
+  font-size: 11px;
+  font-weight: 800;
+  text-transform: uppercase;
+}
+
+body.page-dashboard .admin-group-badge-preview {
+  max-width: 100%;
+}
+
+body.page-dashboard .admin-group-color-field {
+  align-items: center;
+  display: flex;
+  justify-content: space-between;
+  margin-top: 18px;
+}
+
+body.page-dashboard .admin-group-color-field .form-label {
+  margin: 0;
+}
+
+body.page-dashboard .admin-group-color-field .form-control-color {
+  height: 42px;
+  padding: 4px;
+  width: 58px;
+}
+
+@media (max-width: 760px) {
+  body.page-dashboard .groups-admin-toolbar,
+  body.page-dashboard .groups-admin-block-header,
+  body.page-dashboard .groups-admin-member-tools {
+    align-items: stretch;
+    flex-direction: column;
+  }
+
+  body.page-dashboard .groups-admin-actions {
+    justify-content: flex-end;
+  }
+
+  body.page-dashboard .groups-admin-search,
+  body.page-dashboard .groups-admin-member-search {
+    max-width: none;
+    min-width: 0;
+    width: 100%;
+  }
+
+  body.page-dashboard .groups-admin-member-header > div:first-child {
+    justify-content: space-between;
+    width: 100%;
+  }
+
+  body.page-dashboard .list-info .leaderboard-member-name-line {
+    gap: 5px;
+    grid-template-columns: 1fr;
+  }
+
+  body.page-dashboard .list-info .leaderboard-member-group-slot {
+    justify-self: start;
+  }
+}
+</style>

@@ -1,0 +1,2737 @@
+<script>
+function initials(name, email) {
+  // Prefer the display name
+  const n = String(name || '').trim();
+  if (n) {
+    const parts = n.split(/\s+/).filter(Boolean);
+    if (parts.length === 1) {
+      return parts[0].charAt(0).toUpperCase();
+    }
+    // First + last initial
+    return (parts[0].charAt(0) + parts[parts.length - 1].charAt(0)).toUpperCase();
+  }
+
+  // Fallback: derive from email local-part
+  const e = String(email || '').trim();
+  if (!e) return '★';
+
+  const local = e.split('@')[0] || '';
+  if (!local) return '★';
+
+  const cleaned = local.replace(/[._-]+/g, ' ').trim();
+  const parts = cleaned.split(/\s+/).filter(Boolean);
+  if (!parts.length) return '★';
+
+  if (parts.length === 1) {
+    return parts[0].charAt(0).toUpperCase();
+  }
+  return (parts[0].charAt(0) + parts[parts.length - 1].charAt(0)).toUpperCase();
+}
+
+// Backwards-compatible alias (older code calls initialsFrom)
+function initialsFrom(name, email) {
+  return initials(name, email);
+}
+
+function avatarImageUrlFromUser_(u) {
+  const profileImage = (u && u.profileImage) || {};
+  return safeHttpImageUrl_(
+    profileImage.imageUrl ||
+    u.avatarUrl ||
+    u.picture ||
+    ''
+  );
+}
+
+function avatarInnerHtml_(u, initialsText) {
+  const url = avatarImageUrlFromUser_(u || {});
+  if (!url) return `<span class="avatar-initials">${escapeHtml_(initialsText || '')}</span>`;
+  const alt = (u && (u.name || u.email)) || 'Profile image';
+  return `<img src="${escapeAttr(url)}" alt="${escapeAttr(alt)}">`;
+}
+
+const MEMBER_GROUP_ICON_CLASSES_ = new Set([
+  'fa-people-group',
+  'fa-star',
+  'fa-bolt',
+  'fa-rocket',
+  'fa-gem',
+  'fa-shield-halved',
+  'fa-lightbulb',
+  'fa-trophy'
+]);
+
+function normalizeMemberGroup_(raw) {
+  if (!raw || typeof raw !== 'object') return null;
+  const name = String(raw.name || '').trim();
+  const code = String(raw.code || '').trim().toUpperCase();
+  if (!name && !code) return null;
+  const colorRaw = String(raw.color || '').trim().toUpperCase();
+  const iconRaw = String(raw.icon || '').trim().toLowerCase();
+  return {
+    id: String(raw.id || '').trim(),
+    name: name || code,
+    code: code || name.slice(0, 12).toUpperCase(),
+    color: /^#[0-9A-F]{6}$/.test(colorRaw) ? colorRaw : '#2563EB',
+    icon: MEMBER_GROUP_ICON_CLASSES_.has(iconRaw) ? iconRaw : 'fa-people-group',
+    enabled: raw.enabled !== false
+  };
+}
+
+function memberGroupBadgeHtml_(raw, opts = {}) {
+  const group = normalizeMemberGroup_(raw);
+  if (!group) return '';
+  const compact = !!opts.compact;
+  const label = compact ? (group.code || group.name) : group.name;
+  const title = group.code && group.code !== group.name
+    ? `${group.name} (${group.code})`
+    : group.name;
+  return `
+    <span class="member-group-badge${compact ? ' is-compact' : ''}"
+          style="--member-group-color:${escapeAttr(group.color)}"
+          title="${escapeAttr(title)}"
+          aria-label="Group: ${escapeAttr(group.name)}">
+      <i class="fa-solid ${escapeAttr(group.icon)}"></i>
+      <span>${escapeHtml_(label)}</span>
+    </span>
+  `;
+}
+
+function renderProfileGroupBadge_(raw) {
+  const el = document.getElementById('profileGroupBadge');
+  if (!el) return;
+  const html = memberGroupBadgeHtml_(raw);
+  el.hidden = !html;
+  el.innerHTML = html;
+}
+
+function renderProfileAvatar_(avatarEl, imageUrl, initialsText, name) {
+  if (!avatarEl) return;
+  const safeUrl = safeHttpImageUrl_(imageUrl || '');
+  avatarEl.innerHTML = '';
+
+  if (safeUrl) {
+    const img = document.createElement('img');
+    img.src = safeUrl;
+    img.alt = name || 'Profile image';
+    img.onerror = () => {
+      avatarEl.innerHTML = '';
+      avatarEl.textContent = initialsText || '';
+    };
+    avatarEl.appendChild(img);
+    return;
+  }
+
+  avatarEl.textContent = initialsText || '';
+}
+
+function getProfileAvatarStateFromBundle_(bundle) {
+  const profile = (bundle && bundle.profile) || {};
+  return profile.avatarPrivilege || bundle.avatarPrivilege || null;
+}
+
+function getProfileAvatarPresetImage_(presetKey) {
+  const state = getProfileAvatarStateFromBundle_(window.__starsProfileBundle || {});
+  const presets = Array.isArray(state && state.presets) ? state.presets : [];
+  const found = presets.find(p => String(p.key || '') === String(presetKey || ''));
+  return found ? String(found.imageUrl || '') : '';
+}
+
+function getProfileAvatarCustomOption_(customKey) {
+  const state = getProfileAvatarStateFromBundle_(window.__starsProfileBundle || {});
+  const customAvatars = Array.isArray(state && state.customAvatars) ? state.customAvatars : [];
+  return customAvatars.find(item => String(item.key || '') === String(customKey || '')) || null;
+}
+
+function getProfileAvatarCustomImage_(customKey) {
+  const found = getProfileAvatarCustomOption_(customKey);
+  return found ? String(found.imageUrl || '') : '';
+}
+
+function waitForProfileAvatarModalEvent_(modalEl, eventName) {
+  if (!modalEl) return Promise.resolve();
+  return new Promise((resolve) => {
+    let settled = false;
+    const done = () => {
+      if (settled) return;
+      settled = true;
+      window.clearTimeout(timeoutId);
+      modalEl.removeEventListener(eventName, done);
+      resolve();
+    };
+    const timeoutId = window.setTimeout(done, 400);
+    modalEl.addEventListener(eventName, done, { once: true });
+  });
+}
+
+async function confirmProfileAvatarAction_(message, options = {}) {
+  const settingsEl = document.getElementById('profileAvatarSettingsModal');
+  const canUseModal = !!(settingsEl && window.bootstrap && bootstrap.Modal);
+  const shouldRestore = !!(canUseModal && settingsEl.classList.contains('show'));
+
+  if (shouldRestore) {
+    const hidden = waitForProfileAvatarModalEvent_(settingsEl, 'hidden.bs.modal');
+    bootstrap.Modal.getOrCreateInstance(settingsEl).hide();
+    await hidden;
+  }
+
+  const confirmed = await appConfirm(message, options);
+  const confirmEl = document.getElementById('confirmModal');
+  if (confirmEl && (confirmEl.classList.contains('show') || confirmEl.style.display === 'block')) {
+    await waitForProfileAvatarModalEvent_(confirmEl, 'hidden.bs.modal');
+  }
+
+  if (shouldRestore) {
+    settingsEl.addEventListener('hidden.bs.modal', () => {
+      const trigger = document.getElementById('profileAvatarSettingsBtn');
+      if (trigger && !trigger.hidden) {
+        window.setTimeout(() => trigger.focus({ preventScroll: true }), 0);
+      }
+    }, { once: true });
+    bootstrap.Modal.getOrCreateInstance(settingsEl).show();
+  }
+
+  return confirmed;
+}
+
+function profileAvatarImageFromBundle_(bundle, identity, me) {
+  const state = getProfileAvatarStateFromBundle_(bundle);
+  const current = state && state.current;
+  return (current && current.imageUrl) ||
+         (me && me.picture) ||
+         (identity && identity.picture) ||
+         '';
+}
+
+function activeViewerProfileAvatarFromBundle_(bundle) {
+  bundle = bundle || {};
+  const identity = bundle.identity || {};
+  const profile = bundle.profile || {};
+  const me = profile.me || {};
+  const avatarState = getProfileAvatarStateFromBundle_(bundle) || {};
+  const current = avatarState.current || {};
+  const email = String(me.email || identity.email || '').trim().toLowerCase();
+  const imageUrl = safeHttpImageUrl_(profileAvatarImageFromBundle_(bundle, identity, me));
+  if (!email || !imageUrl) return null;
+  return {
+    email,
+    profileImage: {
+      type: current.type || 'active',
+      presetKey: current.presetKey || '',
+      uploadKey: current.uploadKey || '',
+      imageUrl,
+      updatedAt: current.updatedAt || '',
+      weekKey: current.weekKey || ''
+    }
+  };
+}
+
+function activeViewerProfileAvatar_() {
+  return activeViewerProfileAvatarFromBundle_(window.__starsProfileBundle || {});
+}
+
+function applyViewerAvatarToLeaderboard_(leaderboard, viewerAvatar) {
+  if (!leaderboard || !viewerAvatar || !viewerAvatar.email || !viewerAvatar.profileImage) return leaderboard;
+
+  const applyRows = (rows) => {
+    if (!Array.isArray(rows)) return;
+    rows.forEach(row => {
+      const email = String(row && (row.email || row.userEmail || row.memberEmail) || '').trim().toLowerCase();
+      if (email === viewerAvatar.email) {
+        row.profileImage = viewerAvatar.profileImage;
+        row.picture = viewerAvatar.profileImage.imageUrl;
+      }
+    });
+  };
+
+  if (Array.isArray(leaderboard)) applyRows(leaderboard);
+  if (Array.isArray(leaderboard.items)) applyRows(leaderboard.items);
+
+  const ranges = leaderboard.ranges || {};
+  Object.keys(ranges).forEach(key => {
+    const value = ranges[key];
+    if (Array.isArray(value)) applyRows(value);
+    else if (value && Array.isArray(value.items)) applyRows(value.items);
+  });
+
+  ['events', 'activities'].forEach(groupKey => {
+    const group = leaderboard[groupKey];
+    if (!Array.isArray(group)) return;
+    group.forEach(item => applyRows(item && item.leaderboard));
+  });
+
+  return leaderboard;
+}
+
+function applyViewerAvatarToSnakeHall_(snake, viewerEmail, profileImage) {
+  const email = String(viewerEmail || '').trim().toLowerCase();
+  const rows = snake && Array.isArray(snake.hallOfFame) ? snake.hallOfFame : [];
+  if (!email || !rows.length) return false;
+
+  let changed = false;
+  rows.forEach(row => {
+    const rowEmail = String(row && row.email || '').trim().toLowerCase();
+    if (rowEmail !== email) return;
+    row.profileImage = profileImage || null;
+    row.picture = profileImage && profileImage.imageUrl ? profileImage.imageUrl : '';
+    changed = true;
+  });
+  return changed;
+}
+
+function setProfileAvatarStateInBundle_(state, opts = {}) {
+  const bundle = window.__starsProfileBundle || (window.__starsProfileBundle = {});
+  bundle.profile = bundle.profile || {};
+  bundle.profile.me = bundle.profile.me || {};
+  bundle.identity = bundle.identity || {};
+
+  const clear = !!opts.clear;
+  const fallbackImageUrl = clear ? '' : safeHttpImageUrl_(opts.fallbackImageUrl || '');
+  let nextState = state || null;
+  if (nextState && !nextState.current && fallbackImageUrl) {
+    nextState = {
+      ...nextState,
+      current: {
+        type: 'local',
+        presetKey: '',
+        imageUrl: fallbackImageUrl,
+        updatedAt: new Date().toISOString(),
+        weekKey: nextState.weekKey || ''
+      }
+    };
+  }
+
+  const nextImageUrl = nextState && nextState.current
+    ? safeHttpImageUrl_(nextState.current.imageUrl || '')
+    : '';
+
+  bundle.profile.avatarPrivilege = nextState;
+  bundle.avatarPrivilege = nextState;
+  bundle.profile.me.picture = nextImageUrl;
+  bundle.identity.picture = nextImageUrl;
+  window.__profileAvatarChangedAt = Date.now();
+  invalidateGasCache_('starsGetLeaderboard', {});
+  bindProfileUserCard(bundle);
+  if (window.__onlinePresenceState && window.__onlinePresenceState.lastPayload) {
+    renderOnlineUsers_(window.__onlinePresenceState.lastPayload);
+  }
+  if (bundle.leaderboard) {
+    applyViewerAvatarToLeaderboard_(bundle.leaderboard, activeViewerProfileAvatar_());
+    bindLeaderboard(bundle);
+  }
+
+  const viewerAvatar = activeViewerProfileAvatarFromBundle_(bundle);
+  const viewerEmail = String(bundle.profile.me.email || bundle.identity.email || '').trim().toLowerCase();
+  const snakeTargets = [
+    window.__starsSnakeState && window.__starsSnakeState.data,
+    bundle.game && bundle.game.snake,
+    window.__starsGameState && window.__starsGameState.data && window.__starsGameState.data.snake
+  ].filter((snake, index, items) => snake && items.indexOf(snake) === index);
+  let snakeChanged = false;
+  snakeTargets.forEach(snake => {
+    snakeChanged = applyViewerAvatarToSnakeHall_(
+      snake,
+      viewerEmail,
+      viewerAvatar && viewerAvatar.profileImage
+    ) || snakeChanged;
+  });
+  if (snakeChanged && typeof renderSnakeHallOfFame_ === 'function') {
+    renderSnakeHallOfFame_(
+      (window.__starsSnakeState && window.__starsSnakeState.data) || snakeTargets[0]
+    );
+  }
+}
+
+async function refreshLeaderboardAfterAvatarChange_() {
+  try {
+    const bundle = window.__starsProfileBundle || (window.__starsProfileBundle = {});
+    const lb = await gas('starsGetLeaderboard', {});
+    if (lb) {
+      applyViewerAvatarToLeaderboard_(lb, activeViewerProfileAvatar_());
+      bundle.leaderboard = lb;
+      updateGasCache_('starsGetLeaderboard', {}, lb);
+      bindLeaderboard(bundle);
+    }
+  } catch (err) {
+    console.warn('[profile avatar leaderboard refresh]', err);
+  }
+}
+
+function readFileAsDataUrl_(file) {
+  return new Promise((resolve, reject) => {
+    const reader = new FileReader();
+    reader.onload = () => resolve(String(reader.result || ''));
+    reader.onerror = () => reject(new Error('Failed to read image file.'));
+    reader.readAsDataURL(file);
+  });
+}
+
+function loadImageFromDataUrl_(dataUrl) {
+  return new Promise((resolve, reject) => {
+    const img = new Image();
+    img.onload = () => resolve(img);
+    img.onerror = () => reject(new Error('Failed to load image.'));
+    img.src = dataUrl;
+  });
+}
+
+async function resizeProfileAvatarFile_(file) {
+  if (!file) throw new Error('Choose an image first.');
+  if (!/^image\/(png|jpe?g|webp)$/i.test(String(file.type || ''))) {
+    throw new Error('Please upload JPG, PNG, or WEBP.');
+  }
+  if (file.size > 5 * 1024 * 1024) {
+    throw new Error('Image file is too large.');
+  }
+
+  const raw = await readFileAsDataUrl_(file);
+  const img = await loadImageFromDataUrl_(raw);
+  const size = 256;
+  const canvas = document.createElement('canvas');
+  canvas.width = size;
+  canvas.height = size;
+  const ctx = canvas.getContext('2d');
+  if (!ctx) throw new Error('Image resize is not available in this browser.');
+
+  ctx.fillStyle = '#ffffff';
+  ctx.fillRect(0, 0, size, size);
+
+  const srcSize = Math.min(img.naturalWidth || img.width, img.naturalHeight || img.height);
+  const sx = ((img.naturalWidth || img.width) - srcSize) / 2;
+  const sy = ((img.naturalHeight || img.height) - srcSize) / 2;
+  ctx.drawImage(img, sx, sy, srcSize, srcSize, 0, 0, size, size);
+
+  const qualities = [0.82, 0.74, 0.66, 0.58, 0.5];
+  for (const q of qualities) {
+    const out = canvas.toDataURL('image/jpeg', q);
+    if (out.length <= 42000) return out;
+  }
+
+  throw new Error('Image is still too large after resizing. Try a simpler square image.');
+}
+
+async function saveProfileAvatarPreset_(presetKey) {
+  try {
+    showOverlay(true);
+    const fallbackImageUrl = getProfileAvatarPresetImage_(presetKey);
+    const state = await gas('starsSetProfileAvatar', {
+      mode: 'preset',
+      presetKey
+    });
+    setProfileAvatarStateInBundle_(state, { fallbackImageUrl });
+    await refreshLeaderboardAfterAvatarChange_();
+    safeToast('Profile image updated.', 'success');
+  } catch (err) {
+    console.error('[saveProfileAvatarPreset]', err);
+    safeToast(err.message || 'Failed to update profile image.', 'danger');
+  } finally {
+    showOverlay(false);
+  }
+}
+
+async function saveProfileAvatarUpload_(file) {
+  try {
+    showOverlay(true);
+    const imageDataUrl = await resizeProfileAvatarFile_(file);
+    const state = await gas('starsSetProfileAvatar', {
+      mode: 'upload',
+      imageDataUrl
+    });
+    setProfileAvatarStateInBundle_(state, { fallbackImageUrl: imageDataUrl });
+    await refreshLeaderboardAfterAvatarChange_();
+    safeToast('Profile image uploaded.', 'success');
+  } catch (err) {
+    console.error('[saveProfileAvatarUpload]', err);
+    safeToast(err.message || 'Failed to upload profile image.', 'danger');
+  } finally {
+    showOverlay(false);
+  }
+}
+
+async function saveProfileAvatarCustomOption_(customKey) {
+  try {
+    const imageDataUrl = getProfileAvatarCustomImage_(customKey);
+    if (!imageDataUrl) throw new Error('Custom avatar is no longer available.');
+
+    showOverlay(true);
+    const state = await gas('starsSetProfileAvatar', {
+      mode: 'upload',
+      imageDataUrl
+    });
+    setProfileAvatarStateInBundle_(state, { fallbackImageUrl: imageDataUrl });
+    await refreshLeaderboardAfterAvatarChange_();
+    safeToast('Profile image updated.', 'success');
+  } catch (err) {
+    console.error('[saveProfileAvatarCustomOption]', err);
+    safeToast(err.message || 'Failed to update profile image.', 'danger');
+  } finally {
+    showOverlay(false);
+  }
+}
+
+async function deleteProfileAvatarCustomOption_(customKey, label) {
+  const ok = await confirmProfileAvatarAction_('Delete this uploaded avatar from your account?', {
+    title: 'Delete Uploaded Avatar',
+    meta: label || '',
+    okText: 'Delete',
+    danger: true
+  });
+  if (!ok) return;
+
+  try {
+    showOverlay(true);
+    const res = await gas('starsDeleteProfileAvatarUpload', { uploadKey: customKey });
+    const state = res && res.state ? res.state : res;
+    setProfileAvatarStateInBundle_(state || null, { clear: !(state && state.current) });
+    await refreshLeaderboardAfterAvatarChange_();
+    safeToast(res && res.deleted ? 'Uploaded avatar deleted.' : 'Uploaded avatar was already removed.', res && res.deleted ? 'success' : 'warning');
+  } catch (err) {
+    console.error('[deleteProfileAvatarCustomOption]', err);
+    safeToast(err.message || 'Failed to delete uploaded avatar.', 'danger');
+  } finally {
+    showOverlay(false);
+  }
+}
+
+async function resetProfileAvatar_() {
+  const ok = await confirmProfileAvatarAction_('Reset your avatar and remove all saved avatar uploads?', {
+    title: 'Reset Profile Avatar',
+    meta: 'Your profile will return to its default initials avatar.',
+    okText: 'Reset Avatar',
+    danger: true
+  });
+  if (!ok) return;
+
+  try {
+    showOverlay(true);
+    const state = await gas('starsResetProfileAvatar');
+    setProfileAvatarStateInBundle_(state, { clear: true });
+    await refreshLeaderboardAfterAvatarChange_();
+    safeToast('Profile image reset.', 'success');
+  } catch (err) {
+    console.error('[resetProfileAvatar]', err);
+    safeToast(err.message || 'Failed to reset profile image.', 'danger');
+  } finally {
+    showOverlay(false);
+  }
+}
+
+function bindProfileAvatarPerk_(bundle, name, email) {
+  const panel = document.getElementById('profileAvatarPerk');
+  const statusEl = document.getElementById('profileAvatarPerkStatus');
+  const settingsBtn = document.getElementById('profileAvatarSettingsBtn');
+  const previewEl = document.getElementById('profileAvatarSettingsPreview');
+  const settingsNameEl = document.getElementById('profileAvatarSettingsName');
+  const currentLabelEl = document.getElementById('profileAvatarCurrentLabel');
+  const grid = document.getElementById('profileAvatarPresetGrid');
+  const uploadInput = document.getElementById('profileAvatarUploadInput');
+  const uploadLabel = document.getElementById('profileAvatarUploadLabel');
+  const resetBtn = document.getElementById('profileAvatarResetBtn');
+  const uploadCountEl = document.getElementById('profileAvatarUploadCount');
+  if (!panel || !statusEl || !settingsBtn || !previewEl || !grid || !uploadInput || !uploadLabel || !resetBtn) return;
+
+  const state = getProfileAvatarStateFromBundle_(bundle) || {};
+  const eligible = !!state.eligible;
+  const current = state.current || null;
+  const presets = Array.isArray(state.presets) ? state.presets : [];
+  const customAvatars = Array.isArray(state.customAvatars) ? state.customAvatars : [];
+
+  panel.hidden = false;
+  panel.classList.toggle('is-eligible', eligible);
+  panel.classList.toggle('is-locked', !eligible);
+  settingsBtn.hidden = false;
+  settingsBtn.classList.toggle('is-locked', !eligible);
+  settingsBtn.title = eligible ? 'Edit profile avatar' : 'View avatar perk details';
+  settingsBtn.setAttribute('aria-label', settingsBtn.title);
+  statusEl.textContent = eligible
+    ? `Top ${state.rank || 3} weekly perk`
+    : 'Top 3 weekly perk locked';
+
+  const profile = (bundle && bundle.profile) || {};
+  const identity = (bundle && bundle.identity) || {};
+  const me = profile.me || {};
+  const previewImageUrl = profileAvatarImageFromBundle_(bundle, identity, me);
+  renderProfileAvatar_(previewEl, previewImageUrl, initials(name, email), name);
+  if (settingsNameEl) settingsNameEl.textContent = name || email || 'Your profile';
+  if (currentLabelEl) {
+    let currentLabel = 'Using your initials avatar';
+    if (current && current.type === 'preset') {
+      const selectedPreset = presets.find(item => String(item.key || '') === String(current.presetKey || ''));
+      currentLabel = selectedPreset && selectedPreset.label
+        ? `Using ${selectedPreset.label}`
+        : 'Using a preset avatar';
+    } else if (current && current.type === 'upload') {
+      currentLabel = 'Using an uploaded image';
+    } else if (previewImageUrl) {
+      currentLabel = 'Using your profile image';
+    }
+    currentLabelEl.textContent = currentLabel;
+  }
+
+  resetBtn.hidden = !eligible || !current;
+  uploadLabel.hidden = !eligible;
+  grid.hidden = !eligible;
+  if (uploadCountEl) {
+    uploadCountEl.hidden = !eligible || !customAvatars.length;
+    uploadCountEl.textContent = customAvatars.length ? `${customAvatars.length} uploaded` : '';
+  }
+
+  if (eligible) {
+    const activeKey = current && current.type === 'preset' ? current.presetKey : '';
+    const activeUploadKey = current && current.type === 'upload' ? current.uploadKey : '';
+    const activeUploadImage = current && current.type === 'upload' ? safeHttpImageUrl_(current.imageUrl || '') : '';
+    const presetButtons = presets.map(p => {
+      const label = p.label || 'Preset avatar';
+      const active = activeKey === p.key;
+      return `
+        <button type="button"
+                class="profile-avatar-preset-btn${active ? ' active' : ''}"
+                data-avatar-preset="${escapeAttr(p.key)}"
+                data-avatar-label="${escapeAttr(label)}"
+                aria-label="${escapeAttr(active ? `Selected: ${label}` : `Choose ${label}`)}"
+                aria-pressed="${active ? 'true' : 'false'}"
+                title="${escapeAttr(label)}">
+          <img src="${escapeAttr(p.imageUrl)}" alt="" aria-hidden="true">
+          <span class="profile-avatar-selected-mark" aria-hidden="true"><i class="fa-solid fa-check"></i></span>
+        </button>
+      `;
+    });
+    const customButtons = customAvatars.map((item, index) => {
+      const key = String(item.key || '');
+      const imageUrl = safeHttpImageUrl_(item.imageUrl || '');
+      if (!key || !imageUrl) return '';
+      const label = `Custom upload ${index + 1}`;
+      const active = current && current.type === 'upload' &&
+        ((activeUploadKey && activeUploadKey === key) || (!activeUploadKey && activeUploadImage === imageUrl));
+      return `
+        <div class="profile-avatar-option-wrap">
+          <button type="button"
+                  class="profile-avatar-preset-btn profile-avatar-option-upload${active ? ' active' : ''}"
+                  data-avatar-custom="${escapeAttr(key)}"
+                  data-avatar-label="${escapeAttr(label)}"
+                  aria-label="${escapeAttr(active ? `Selected: ${label}` : `Choose ${label}`)}"
+                  aria-pressed="${active ? 'true' : 'false'}"
+                  title="${escapeAttr(label)}">
+            <img src="${escapeAttr(imageUrl)}" alt="" aria-hidden="true">
+            <span class="profile-avatar-selected-mark" aria-hidden="true"><i class="fa-solid fa-check"></i></span>
+          </button>
+          <button type="button"
+                  class="profile-avatar-option-delete-btn"
+                  data-avatar-delete-custom="${escapeAttr(key)}"
+                  data-avatar-label="${escapeAttr(label)}"
+                  aria-label="${escapeAttr(`Delete ${label}`)}"
+                  title="Delete uploaded avatar">
+            <i class="fa-solid fa-xmark" aria-hidden="true"></i>
+          </button>
+        </div>
+      `;
+    });
+    grid.innerHTML = presetButtons.concat(customButtons).join('');
+  } else {
+    grid.innerHTML = '';
+  }
+
+  if (!grid.__avatarPresetWired) {
+    grid.__avatarPresetWired = true;
+    grid.addEventListener('click', async (ev) => {
+      const deleteBtn = ev.target.closest('[data-avatar-delete-custom]');
+      if (deleteBtn) {
+        ev.preventDefault();
+        ev.stopPropagation();
+        await deleteProfileAvatarCustomOption_(
+          deleteBtn.dataset.avatarDeleteCustom || '',
+          deleteBtn.dataset.avatarLabel || 'Custom upload'
+        );
+        return;
+      }
+
+      const presetBtn = ev.target.closest('[data-avatar-preset]');
+      if (presetBtn) {
+        if (presetBtn.classList.contains('active')) return;
+        await saveProfileAvatarPreset_(presetBtn.dataset.avatarPreset || '');
+        return;
+      }
+
+      const customBtn = ev.target.closest('[data-avatar-custom]');
+      if (!customBtn) return;
+      if (customBtn.classList.contains('active')) return;
+      await saveProfileAvatarCustomOption_(customBtn.dataset.avatarCustom || '');
+    });
+  }
+
+  if (!uploadLabel.__avatarUploadTriggerWired) {
+    uploadLabel.__avatarUploadTriggerWired = true;
+    uploadLabel.addEventListener('click', () => uploadInput.click());
+  }
+
+  if (!uploadInput.__avatarUploadWired) {
+    uploadInput.__avatarUploadWired = true;
+    uploadInput.addEventListener('change', () => {
+      const file = uploadInput.files && uploadInput.files[0];
+      uploadInput.value = '';
+      if (file) saveProfileAvatarUpload_(file);
+    });
+  }
+
+  if (!resetBtn.__avatarResetWired) {
+    resetBtn.__avatarResetWired = true;
+    resetBtn.addEventListener('click', resetProfileAvatar_);
+  }
+}
+
+
+const STARS_PRESENCE_DEFAULT_POLL_MS_ = 120000;
+const STARS_PRESENCE_MIN_POLL_MS_ = 60000;
+const STARS_PRESENCE_MAX_POLL_MS_ = 180000;
+const STARS_PRESENCE_IDLE_AFTER_MS_ = 3 * 60 * 1000;
+const STARS_PRESENCE_REQUEST_TIMEOUT_MS_ = 30000;
+
+window.__onlinePresenceState = window.__onlinePresenceState || {
+  wired: false,
+  running: false,
+  timerId: null,
+  inFlight: null,
+  requestSeq: 0,
+  generation: 0,
+  resumeAfterFlight: false,
+  failures: 0,
+  nextPollMs: STARS_PRESENCE_DEFAULT_POLL_MS_,
+  signature: '',
+  users: [],
+  lastPayload: null,
+  lastSuccessAt: 0,
+  lastActivityAt: Date.now()
+};
+
+function onlinePresenceState_() {
+  return window.__onlinePresenceState;
+}
+
+function isOnlinePresenceEligible_() {
+  const state = onlinePresenceState_();
+  return !!(
+    state.running &&
+    !document.hidden &&
+    navigator.onLine !== false &&
+    (Date.now() - Number(state.lastActivityAt || 0)) <= STARS_PRESENCE_IDLE_AFTER_MS_
+  );
+}
+
+function normalizeOnlinePresencePayload_(raw) {
+  const payload = raw && typeof raw === 'object' ? raw : {};
+  const sourceUsers = Array.isArray(payload.users) ? payload.users : [];
+  const seen = new Set();
+  const users = [];
+
+  sourceUsers.forEach(function (item, index) {
+    if (!item || typeof item !== 'object') return;
+    const id = String(item.id || `presence-${index}`).trim().slice(0, 80);
+    const name = String(item.name || 'DEO Stars member').trim().slice(0, 100) || 'DEO Stars member';
+    if (!id || seen.has(id)) return;
+    seen.add(id);
+
+    users.push({
+      id: id,
+      name: name,
+      picture: safeHttpImageUrl_(item.picture || ''),
+      isSelf: item.isSelf === true || item.isMe === true,
+      status: 'online'
+    });
+  });
+
+  const requestedPollMs = Number(payload.heartbeatAfterMs || STARS_PRESENCE_DEFAULT_POLL_MS_);
+  const nextPollMs = Math.max(
+    STARS_PRESENCE_MIN_POLL_MS_,
+    Math.min(
+      STARS_PRESENCE_MAX_POLL_MS_,
+      Number.isFinite(requestedPollMs) ? requestedPollMs : STARS_PRESENCE_DEFAULT_POLL_MS_
+    )
+  );
+  const expiresAfterMs = Number(payload.expiresAfterMs || 0);
+  return {
+    ok: payload.ok !== false,
+    onlineCount: users.length,
+    users: users,
+    truncated: payload.truncated === true,
+    heartbeatAfterMs: nextPollMs,
+    expiresAfterMs: Number.isFinite(expiresAfterMs) ? Math.max(0, expiresAfterMs) : 0
+  };
+}
+
+function onlinePresencePictureForUser_(user) {
+  let picture = safeHttpImageUrl_(user && user.picture || '');
+  if (user && user.isSelf) {
+    const viewerAvatar = activeViewerProfileAvatar_();
+    const currentPicture = viewerAvatar && viewerAvatar.profileImage
+      ? safeHttpImageUrl_(viewerAvatar.profileImage.imageUrl || '')
+      : '';
+    if (currentPicture) picture = currentPicture;
+  }
+  return picture;
+}
+
+function onlinePresenceRenderSignature_(users) {
+  return stableStringify_((users || []).map(function (user) {
+    return {
+      id: user.id,
+      name: user.name,
+      picture: onlinePresencePictureForUser_(user),
+      isSelf: !!user.isSelf
+    };
+  }));
+}
+
+function setOnlinePresenceSummary_(text) {
+  const summaryText = document.getElementById('onlineUsersSummaryText');
+  const nextText = String(text || '');
+  if (summaryText && summaryText.textContent !== nextText) summaryText.textContent = nextText;
+}
+
+function setOnlinePresenceCount_(value, accessibleLabel) {
+  const count = document.getElementById('onlineUsersCount');
+  if (!count) return;
+  count.textContent = String(value == null ? '--' : value);
+  if (accessibleLabel) count.setAttribute('aria-label', accessibleLabel);
+  else count.removeAttribute('aria-label');
+}
+
+function setOnlinePresenceRowsMode_(mode) {
+  const state = onlinePresenceState_();
+  const payload = state.lastPayload;
+  const isLive = mode === 'live';
+  const rowStatus = isLive ? 'Active now' : 'Recently active';
+  const accessibleStatus = isLive ? 'active now' : 'recently active, last known status';
+
+  document.querySelectorAll('#onlineUsersList .profile-online-user').forEach(function (item) {
+    const name = item.querySelector('.profile-online-name');
+    const status = item.querySelector('.profile-online-state');
+    const isSelf = !!item.querySelector('.profile-online-self-badge');
+    if (status) status.textContent = rowStatus;
+    item.setAttribute(
+      'aria-label',
+      `${name ? name.textContent : 'DEO Stars member'}${isSelf ? ', you' : ''}, ${accessibleStatus}`
+    );
+  });
+
+  if (!payload) return;
+  const count = payload.users.length;
+  const countText = payload.truncated ? `${count}+` : String(count);
+  let countLabel = payload.truncated
+    ? `At least ${count} users online`
+    : `${count} ${count === 1 ? 'user' : 'users'} online`;
+  if (!isLive) {
+    countLabel = payload.truncated
+      ? `At least ${count} users in the last live update`
+      : `${count} ${count === 1 ? 'user' : 'users'} in the last live update`;
+  }
+  setOnlinePresenceCount_(countText, countLabel);
+}
+
+function setOnlinePresenceBusy_(busy, showMotion) {
+  const refreshBtn = document.getElementById('onlineUsersRefreshBtn');
+  const list = document.getElementById('onlineUsersList');
+  if (refreshBtn) {
+    refreshBtn.disabled = !!busy;
+    refreshBtn.classList.toggle('is-loading', !!busy && !!showMotion);
+  }
+  if (list && (showMotion || !busy)) list.setAttribute('aria-busy', busy ? 'true' : 'false');
+}
+
+function renderOnlinePresenceEmpty_(title, detail, iconClass) {
+  const list = document.getElementById('onlineUsersList');
+  if (!list) return;
+  list.replaceChildren();
+
+  const item = document.createElement('li');
+  item.className = 'profile-online-empty';
+  const icon = document.createElement('i');
+  icon.className = `fa-solid ${iconClass || 'fa-user-clock'}`;
+  icon.setAttribute('aria-hidden', 'true');
+  const heading = document.createElement('strong');
+  heading.textContent = title || 'No members online';
+  const copy = document.createElement('span');
+  copy.textContent = detail || 'Check again in a moment.';
+  item.append(icon, heading, copy);
+  list.appendChild(item);
+}
+
+function renderOnlinePresenceUser_(user, index) {
+  const item = document.createElement('li');
+  item.className = 'profile-online-user';
+  item.dataset.presenceId = user.id;
+  item.setAttribute('aria-label', `${user.name}${user.isSelf ? ', you' : ''}, active now`);
+
+  const avatar = document.createElement('span');
+  avatar.className = `profile-online-avatar is-tone-${index % 6}`;
+  const initial = document.createElement('span');
+  initial.textContent = initials(user.name, '');
+  avatar.appendChild(initial);
+
+  const picture = onlinePresencePictureForUser_(user);
+  if (picture) {
+    const img = document.createElement('img');
+    img.src = picture;
+    img.alt = '';
+    img.addEventListener('error', function () { img.remove(); }, { once: true });
+    avatar.appendChild(img);
+  }
+
+  const onlineDot = document.createElement('span');
+  onlineDot.className = 'profile-online-dot';
+  onlineDot.setAttribute('aria-hidden', 'true');
+  avatar.appendChild(onlineDot);
+
+  const copy = document.createElement('div');
+  copy.className = 'profile-online-copy';
+  const nameRow = document.createElement('div');
+  nameRow.className = 'profile-online-name-row';
+  const name = document.createElement('strong');
+  name.className = 'profile-online-name';
+  name.textContent = user.name;
+  nameRow.appendChild(name);
+
+  if (user.isSelf) {
+    const selfBadge = document.createElement('span');
+    selfBadge.className = 'profile-online-self-badge';
+    selfBadge.textContent = 'You';
+    nameRow.appendChild(selfBadge);
+  }
+
+  const state = document.createElement('span');
+  state.className = 'profile-online-state';
+  state.textContent = 'Active now';
+  copy.append(nameRow, state);
+  item.append(avatar, copy);
+  return item;
+}
+
+function renderOnlineUsers_(rawPayload) {
+  const state = onlinePresenceState_();
+  const payload = normalizeOnlinePresencePayload_(rawPayload);
+  const card = document.getElementById('onlineUsersCard');
+  const list = document.getElementById('onlineUsersList');
+  if (!list) return;
+
+  state.lastPayload = payload;
+  state.users = payload.users;
+  state.nextPollMs = payload.heartbeatAfterMs;
+  state.lastSuccessAt = Date.now();
+  if (card) card.classList.remove('is-stale', 'is-error', 'is-paused');
+
+  const signature = onlinePresenceRenderSignature_(payload.users);
+  const countText = payload.truncated ? `${payload.users.length}+` : String(payload.users.length);
+  const countLabel = payload.truncated
+    ? `At least ${payload.users.length} users online`
+    : `${payload.users.length} ${payload.users.length === 1 ? 'user' : 'users'} online`;
+  setOnlinePresenceCount_(countText, countLabel);
+  setOnlinePresenceSummary_(payload.truncated
+    ? `At least ${payload.users.length} members are active now`
+    : `${payload.users.length} ${payload.users.length === 1 ? 'member is' : 'members are'} active now`
+  );
+  if (signature === state.signature) {
+    setOnlinePresenceRowsMode_('live');
+    return;
+  }
+  state.signature = signature;
+  list.replaceChildren();
+
+  if (!payload.users.length) {
+    renderOnlinePresenceEmpty_(
+      'No one else is online',
+      'You may be the first member here right now.',
+      'fa-user-clock'
+    );
+    return;
+  }
+
+  payload.users.forEach(function (user, index) {
+    list.appendChild(renderOnlinePresenceUser_(user, index));
+  });
+  setOnlinePresenceRowsMode_('live');
+}
+
+function renderOnlinePresenceFailure_(message) {
+  const state = onlinePresenceState_();
+  const card = document.getElementById('onlineUsersCard');
+  if (state.lastPayload) {
+    if (card) {
+      card.classList.remove('is-paused', 'is-error');
+      card.classList.add('is-stale');
+    }
+    setOnlinePresenceRowsMode_('stale');
+    setOnlinePresenceSummary_(message || 'Reconnecting to live presence...');
+    return;
+  }
+
+  if (card) card.classList.add('is-error');
+  setOnlinePresenceCount_('--', 'Online user count unavailable');
+  setOnlinePresenceSummary_(message || 'Live presence is temporarily unavailable.');
+  renderOnlinePresenceEmpty_(
+    'Online status unavailable',
+    'We will reconnect automatically. You can also refresh now.',
+    'fa-wifi'
+  );
+}
+
+function renderOnlinePresencePaused_() {
+  const state = onlinePresenceState_();
+  if (!state.lastPayload) return;
+  const card = document.getElementById('onlineUsersCard');
+  if (card) {
+    card.classList.remove('is-stale', 'is-error');
+    card.classList.add('is-paused');
+  }
+  setOnlinePresenceRowsMode_('paused');
+  setOnlinePresenceSummary_('Live presence paused while you are inactive. Interact to reconnect.');
+}
+
+function onlinePresenceWithTimeout_(promise) {
+  let timerId = null;
+  const timeout = new Promise(function (_, reject) {
+    timerId = window.setTimeout(function () {
+      reject(new Error('Live presence request timed out.'));
+    }, STARS_PRESENCE_REQUEST_TIMEOUT_MS_);
+  });
+  return Promise.race([promise, timeout]).finally(function () {
+    if (timerId) window.clearTimeout(timerId);
+  });
+}
+
+function clearOnlinePresenceTimer_() {
+  const state = onlinePresenceState_();
+  if (state.timerId) window.clearTimeout(state.timerId);
+  state.timerId = null;
+}
+
+function scheduleOnlinePresencePing_() {
+  const state = onlinePresenceState_();
+  clearOnlinePresenceTimer_();
+  if (!state.running) return;
+  if (!isOnlinePresenceEligible_()) {
+    if (!document.hidden && navigator.onLine !== false) renderOnlinePresencePaused_();
+    return;
+  }
+
+  const failureDelay = Math.min(120000, 10000 * Math.pow(2, Math.max(0, state.failures - 1)));
+  const baseDelay = state.failures ? failureDelay : state.nextPollMs;
+  const jitteredDelay = Math.round(baseDelay * (0.9 + Math.random() * 0.2));
+  state.timerId = window.setTimeout(function () {
+    state.timerId = null;
+    loadOnlineUsers_();
+  }, jitteredDelay);
+}
+
+function loadOnlineUsers_(opts = {}) {
+  const state = onlinePresenceState_();
+  const manual = !!opts.manual;
+  clearOnlinePresenceTimer_();
+
+  if (!isOnlinePresenceEligible_()) {
+    if (navigator.onLine === false) renderOnlinePresenceFailure_('You are offline. Reconnecting when the network returns...');
+    else if (state.running && !document.hidden) renderOnlinePresencePaused_();
+    return Promise.resolve(null);
+  }
+  if (state.inFlight) {
+    if (opts.afterInFlight) state.resumeAfterFlight = true;
+    return state.inFlight.promise;
+  }
+
+  const seq = ++state.requestSeq;
+  const generation = state.generation;
+  const showMotion = manual || !state.lastPayload;
+  setOnlinePresenceBusy_(true, showMotion);
+
+  let record = null;
+  const request = onlinePresenceWithTimeout_(gas('starsPresenceHeartbeat'))
+    .then(function (payload) {
+      if (generation !== state.generation) return null;
+      state.failures = 0;
+      renderOnlineUsers_(payload);
+      return payload;
+    })
+    .catch(function (err) {
+      if (generation !== state.generation) return null;
+      state.failures += 1;
+      console.warn('[online presence]', err);
+      renderOnlinePresenceFailure_('Reconnecting to live presence...');
+      return null;
+    })
+    .finally(function () {
+      if (state.inFlight !== record) return;
+      state.inFlight = null;
+      setOnlinePresenceBusy_(false, false);
+      if (generation !== state.generation) {
+        if (state.running && state.resumeAfterFlight) {
+          state.resumeAfterFlight = false;
+          loadOnlineUsers_();
+        }
+        return;
+      }
+      if (state.resumeAfterFlight && isOnlinePresenceEligible_()) {
+        state.resumeAfterFlight = false;
+        loadOnlineUsers_();
+        return;
+      }
+      state.resumeAfterFlight = false;
+      scheduleOnlinePresencePing_();
+    });
+
+  record = { seq: seq, generation: generation, promise: request };
+  state.inFlight = record;
+  return request;
+}
+
+function pauseOnlinePresenceRequests_() {
+  clearOnlinePresenceTimer_();
+  setOnlinePresenceBusy_(false, false);
+}
+
+function noteOnlinePresenceActivity_() {
+  const state = onlinePresenceState_();
+  const wasIdle = (Date.now() - Number(state.lastActivityAt || 0)) > STARS_PRESENCE_IDLE_AFTER_MS_;
+  state.lastActivityAt = Date.now();
+  if (!state.running || !wasIdle || document.hidden || navigator.onLine === false) return;
+  loadOnlineUsers_({ afterInFlight: true });
+}
+
+function wireOnlinePresenceOnce_() {
+  const state = onlinePresenceState_();
+  if (state.wired) return;
+  state.wired = true;
+
+  const refreshBtn = document.getElementById('onlineUsersRefreshBtn');
+  if (refreshBtn) {
+    refreshBtn.addEventListener('click', function () {
+      state.lastActivityAt = Date.now();
+      loadOnlineUsers_({ manual: true });
+    });
+  }
+
+  document.addEventListener('click', noteOnlinePresenceActivity_, { passive: true });
+  document.addEventListener('keydown', noteOnlinePresenceActivity_);
+  document.addEventListener('scroll', noteOnlinePresenceActivity_, { passive: true, capture: true });
+
+  document.addEventListener('visibilitychange', function () {
+    if (document.hidden) {
+      pauseOnlinePresenceRequests_();
+      return;
+    }
+    if (state.running) {
+      state.lastActivityAt = Date.now();
+      loadOnlineUsers_({ afterInFlight: true });
+    }
+  });
+
+  window.addEventListener('offline', function () {
+    pauseOnlinePresenceRequests_();
+    if (state.running) renderOnlinePresenceFailure_('You are offline. Reconnecting when the network returns...');
+  });
+
+  window.addEventListener('online', function () {
+    if (state.running) {
+      state.lastActivityAt = Date.now();
+      loadOnlineUsers_({ afterInFlight: true });
+    }
+  });
+
+  window.addEventListener('pagehide', pauseOnlinePresenceRequests_);
+  window.addEventListener('pageshow', function () {
+    if (state.running) {
+      state.lastActivityAt = Date.now();
+      loadOnlineUsers_({ afterInFlight: true });
+    }
+  });
+}
+
+function startOnlinePresence_() {
+  const state = onlinePresenceState_();
+  state.running = true;
+  state.lastActivityAt = Date.now();
+  wireOnlinePresenceOnce_();
+  clearOnlinePresenceTimer_();
+  if (state.lastPayload) renderOnlineUsers_(state.lastPayload);
+  if (isOnlinePresenceEligible_()) loadOnlineUsers_({ afterInFlight: true });
+  else if (navigator.onLine === false) renderOnlinePresenceFailure_('You are offline. Reconnecting when the network returns...');
+}
+
+function stopOnlinePresence_(opts = {}) {
+  const state = onlinePresenceState_();
+  state.running = false;
+  state.generation += 1;
+  state.resumeAfterFlight = false;
+  pauseOnlinePresenceRequests_();
+  if (!opts.clear) return;
+
+  state.failures = 0;
+  state.nextPollMs = STARS_PRESENCE_DEFAULT_POLL_MS_;
+  state.signature = '';
+  state.users = [];
+  state.lastPayload = null;
+  state.lastSuccessAt = 0;
+  const card = document.getElementById('onlineUsersCard');
+  if (card) card.classList.remove('is-stale', 'is-error', 'is-paused');
+  setOnlinePresenceCount_('--', 'Online user count unavailable');
+  setOnlinePresenceSummary_('Sign in to view live presence.');
+  renderOnlinePresenceEmpty_('Presence paused', 'Sign in to see who is online.', 'fa-user-lock');
+}
+
+
+window.__dashboardInitPromise = window.__dashboardInitPromise || null;
+
+function renderDashboardFromBundle_(bundle, myReqRaw) {
+  const queuePayload = myReqRaw || (bundle && bundle.myQueue) || {};
+  const refRows = getClaimableRefsFromMyRequests(queuePayload);
+
+  bindProfileUserCard(bundle);
+  bindClaimCard(bundle, refRows);
+  bindProfileSummary(bundle);
+  bindDailyCard(bundle);
+  bindRecentActivity(bundle);
+  bindRedemptions(bundle);
+  bindLedger(bundle);
+  bindMyQueues(bundle);
+  bindLeaderboard(bundle);
+  bindAdminVisibility(bundle);
+  bindRedeemTab(bundle);
+  bindAnnouncements(bundle);
+  bindCompanyCalendar(bundle);
+  if (window.__onlinePresenceState && window.__onlinePresenceState.lastPayload) {
+    renderOnlineUsers_(window.__onlinePresenceState.lastPayload);
+  }
+
+  wireProfileEventsOnce();
+  wireLeaderboardEventsOnce();
+}
+
+async function hydrateDashboardExtras_(opts = {}) {
+  const force = !!opts.force;
+  const bundle = window.__starsProfileBundle || (window.__starsProfileBundle = {});
+  const avatarChangedAt = window.__profileAvatarChangedAt || 0;
+
+  // 1) Leaderboard (cacheable)
+  const lbP = gasCached('starsGetLeaderboard', {}, { ttlMs: 15000, force })
+    .then(lb => {
+      if (!lb) return;
+      if (avatarChangedAt !== (window.__profileAvatarChangedAt || 0)) return;
+      applyViewerAvatarToLeaderboard_(lb, activeViewerProfileAvatar_());
+      bundle.leaderboard = lb;
+      bindLeaderboard(bundle);
+    })
+    .catch(err => console.warn('[hydrate leaderboard]', err));
+
+  // 2) My Queue (request_all-backed, unless bootstrap just loaded it)
+  const myQP = opts.skipMyQueue
+    ? Promise.resolve(null)
+    : loadMyQueuesPage_(window.__myqPage || 1, { force, silent: true })
+        .catch(err => console.warn('[hydrate myQueue]', err));
+
+  // 3) Ledger page (NOT cached; user paging matters)
+  const ledgerP = loadLedgerPage(window.__ledgerPage || 1, { overlay: false });
+
+  await Promise.allSettled([lbP, myQP, ledgerP]);
+}
+
+
+async function initDashboardProfile(opts = {}) {
+  const force = !!opts.force;
+
+  // De-dupe concurrent inits (important when actions trigger refresh)
+  if (!force && window.__dashboardInitPromise) return window.__dashboardInitPromise;
+
+  const run = (async () => {
+    const hasExisting = !!window.__starsProfileBundle;
+    let loadedBase = false;
+
+    // If we already have data and this isn't a forced refresh:
+    // render immediately, then refresh in background (no overlay).
+    if (hasExisting && !force) {
+      renderDashboardFromBundle_(window.__starsProfileBundle);
+      // background hydrate
+      setTimeout(() => hydrateDashboardExtras_({ force: false }), 0);
+      return;
+    }
+
+    // First paint OR forced refresh: show overlay only if we have no UI yet
+    const shouldOverlay = !hasExisting;
+    if (shouldOverlay) showOverlay(true);
+
+    try {
+      // Keep this one as your “base” call
+      const myqStatusEl = document.getElementById('myqStatusFilter');
+      const myqSearchEl = document.getElementById('myqSearchInput');
+      const myqStatus = myqStatusEl && myqStatusEl.value !== 'ALL' ? myqStatusEl.value : '';
+      const bundleRaw = await gas('starsBootstrapProfile', {
+        redemptionsPageSize: 200,
+        myqPage: window.__myqPage || 1,
+        myqPageSize: window.__MYQ_PAGE_SIZE || 10,
+        myqSearch: myqSearchEl ? String(myqSearchEl.value || '').trim() : '',
+        myqStatus: myqStatus
+      });
+      const bundle = bundleRaw || {};
+      if (bundle.leaderboard) {
+        applyViewerAvatarToLeaderboard_(bundle.leaderboard, activeViewerProfileAvatarFromBundle_(bundle));
+      }
+
+      window.__starsProfileBundle = bundle;
+      loadedBase = true;
+
+      // FAST render (no waiting for leaderboard/myQueue/ledger)
+      renderDashboardFromBundle_(bundle);
+
+    } catch (err) {
+      console.error('[initDashboardProfile]', err);
+      safeToast('Failed to load profile: ' + (err && err.message ? err.message : err), 'danger');
+    } finally {
+      if (shouldOverlay) showOverlay(false);
+    }
+
+    // hydrate heavy parts in background (silent)
+    await hydrateDashboardExtras_({ force, skipMyQueue: loadedBase });
+
+  })();
+
+  if (!force) window.__dashboardInitPromise = run;
+
+  try {
+    return await run;
+  } finally {
+    if (!force) window.__dashboardInitPromise = null;
+  }
+}
+
+async function loadLedgerPage(pageNum, opts = {}) {
+  const pageSize = window.__LEDGER_PAGE_SIZE || 10;
+  const overlay  = (opts.overlay !== false); // default true
+
+  if (overlay) showOverlay(true);
+  else {
+    // lightweight hint without global overlay
+    const showing = document.getElementById('ledgerShowingText');
+    if (showing) showing.textContent = 'Loading…';
+  }
+
+  try {
+    const res = await gas('starsListMyLedgerPaged', { page: pageNum, pageSize });
+
+    window.__starsProfileBundle = window.__starsProfileBundle || {};
+    window.__starsProfileBundle.ledgerPage = res || null;
+
+    if (window.__starsProfileBundle.ledger) delete window.__starsProfileBundle.ledger;
+
+    window.__ledgerPage = pageNum;
+
+    bindLedger(window.__starsProfileBundle);
+  } catch (e) {
+    console.error('[loadLedgerPage] failed:', e);
+    safeToast(e.message || 'Failed to load ledger page', 'danger');
+  } finally {
+    if (overlay) showOverlay(false);
+  }
+}
+
+
+function debug_starsGetLeaderboard() {
+  const res = starsGetLeaderboard({ debug: true });
+}
+
+// ======================================
+// Binders: Profile tab
+// ======================================
+function bindProfileUserCard(bundle) {
+  const identity = bundle.identity || {};
+  const profile  = bundle.profile  || {};
+  const me       = profile.me      || {};
+
+  const email = (me.email || identity.email || '').trim();
+  const name  = (me.name  || identity.name  || '').trim();
+  const imageUrl = profileAvatarImageFromBundle_(bundle, identity, me);
+
+  const avatarEl = document.getElementById('profileAvatar');
+  const nameEl   = document.getElementById('profileName');
+  const emailEl  = document.getElementById('profileEmail');
+  const cardEl   = document.getElementById('userCard');   
+  if (!avatarEl || !nameEl || !emailEl) return;
+
+  const avatarInitials = initials(name, email);
+
+  renderProfileAvatar_(avatarEl, imageUrl, avatarInitials, name);
+  nameEl.textContent   = name || (email || '—');
+  emailEl.textContent  = email || '—';
+  renderProfileGroupBadge_(me.group || profile.group || null);
+
+  bindProfileAvatarPerk_(bundle, name, email);
+
+  // Load cover image from backend only once
+  if (cardEl && !cardEl.__coverLoaded) {
+    cardEl.__coverLoaded = true;
+
+    const preset = cardEl.dataset && cardEl.dataset.bgUrl;
+    if (preset) {
+      applyUserCardBackground(preset);
+    } else {
+      loadProfileCoverImage();
+    }
+  }
+}
+
+
+function populateClaimReferenceSelect(selectRef, refs) {
+  if (!selectRef) return;
+
+  selectRef.innerHTML = '';
+  const items = Array.isArray(refs) ? refs : [];
+
+  const none = document.createElement('option');
+  none.value = '';
+  none.textContent = items.length
+    ? 'Select an eligible resolved request'
+    : 'No eligible requests available';
+  none.selected = true;
+  none.disabled = true;
+  selectRef.appendChild(none);
+  selectRef.disabled = items.length === 0;
+
+  items.forEach(r => {
+    const key = (r.key || r.issueKey || r.RequestKey || '').toString();
+    const summary = r.summary || r.title || r.RequestSummary || '';
+
+    if (!key) return; // skip if no key
+
+    const opt = document.createElement('option');
+    opt.value = key;
+    opt.textContent = summary
+      ? `${key} — ${summary}`
+      : key;
+
+    selectRef.appendChild(opt);
+  });
+}
+
+function normalizeMyQueuePayload_(payload) {
+  const root = payload && typeof payload === 'object' && !Array.isArray(payload)
+    ? payload
+    : {};
+  const nestedPage = root.page && typeof root.page === 'object' && !Array.isArray(root.page)
+    ? root.page
+    : null;
+  const pageData = nestedPage || root;
+  const items = Array.isArray(pageData.items)
+    ? pageData.items
+    : (Array.isArray(pageData.rows) ? pageData.rows : (Array.isArray(payload) ? payload : []));
+
+  return {
+    source: String(root.source || pageData.source || ''),
+    items,
+    total: Math.max(0, Number(pageData.total != null ? pageData.total : items.length) || 0),
+    page: Math.max(1, Number(pageData.page) || 1),
+    pageSize: Math.max(1, Number(pageData.pageSize) || window.__MYQ_PAGE_SIZE || 10),
+    statuses: Array.isArray(root.statuses)
+      ? root.statuses
+      : (Array.isArray(pageData.statuses) ? pageData.statuses : []),
+    eligibleClaimRefs: Array.isArray(root.eligibleClaimRefs)
+      ? root.eligibleClaimRefs
+      : (Array.isArray(pageData.eligibleClaimRefs) ? pageData.eligibleClaimRefs : [])
+  };
+}
+
+async function loadMyQueuesPage_(pageNum, opts = {}) {
+  const searchEl = document.getElementById('myqSearchInput');
+  const statusEl = document.getElementById('myqStatusFilter');
+  const showingEl = document.getElementById('myqShowingText');
+  const statusValue = statusEl ? String(statusEl.value || '') : '';
+  const args = {
+    page: Math.max(1, Number(pageNum) || 1),
+    pageSize: window.__MYQ_PAGE_SIZE || 10,
+    search: searchEl ? String(searchEl.value || '').trim() : '',
+    status: statusValue && statusValue !== 'ALL' ? statusValue : ''
+  };
+  const requestSeq = ++window.__myqLoadSeq;
+
+  if (showingEl) showingEl.textContent = 'Loading...';
+
+  try {
+    const response = await gasCached('listRequestsAssignedToMe', args, {
+      ttlMs: 15000,
+      force: !!opts.force
+    });
+    if (requestSeq !== window.__myqLoadSeq || !response) return response;
+
+    const bundle = window.__starsProfileBundle || (window.__starsProfileBundle = {});
+    bundle.myQueue = {
+      source: response.source || 'request_all',
+      statuses: Array.isArray(response.statuses) ? response.statuses : [],
+      eligibleClaimRefs: Array.isArray(response.eligibleClaimRefs) ? response.eligibleClaimRefs : [],
+      page: response
+    };
+    window.__myqPage = Math.max(1, Number(response.page) || 1);
+
+    bindMyQueues(bundle);
+    updateClaimReferencesFromQueue_(bundle, getClaimableRefsFromMyRequests(bundle.myQueue));
+    return response;
+  } catch (err) {
+    if (requestSeq === window.__myqLoadSeq && !opts.silent) {
+      safeToast(err && err.message ? err.message : 'Failed to load My Queues.', 'danger');
+    }
+    throw err;
+  }
+}
+
+
+// Return the authoritative eligible list when supplied by request_all.
+// Older payloads fall back to filtering their visible rows.
+function getClaimableRefsFromMyRequests(res) {
+  if (!res) return [];
+
+  const queue = normalizeMyQueuePayload_(res);
+  if (queue.eligibleClaimRefs.length) return queue.eligibleClaimRefs;
+
+  const rows = queue.items;
+
+  const isFalseyClaimStatus = (row) => {
+    const raw =
+      row.claimStatus ??
+      row.ClaimStatus ??
+      row.claim_status ??
+      row['Claim Status'] ??
+      row['claim status'];
+
+    if (typeof raw === 'boolean') return !raw;       // boolean false
+    if (typeof raw === 'number')  return raw === 0;  // 0 = false
+
+    const s = String(raw || '').trim().toLowerCase();
+    if (!s) return true; // blank = not yet claimed
+    return (s === 'false' || s === 'no' || s === 'n' || s === '0');
+  };
+
+  const isResolved = (row) => {
+    const s = String(
+      row.status ||
+      row.Status ||
+      row.requestStatus ||
+      row['Request Status'] ||
+      ''
+    ).trim().toLowerCase();
+    // tweak if your sheet uses different words
+    return s.includes('resolved') || s.includes('done') || s.includes('closed');
+  };
+
+  return rows.filter(r => isFalseyClaimStatus(r) && isResolved(r));
+}
+
+function updateClaimReferencesFromQueue_(bundle, refs) {
+  const refRows = Array.isArray(refs) ? refs : [];
+  const suggEl = document.getElementById('suggestedBadge');
+  const refSelect = document.getElementById('claimReferenceSelect');
+  const btn = document.getElementById('btnQuickClaim');
+  const selectedReference = refSelect ? String(refSelect.value || '') : '';
+
+  if (suggEl) {
+    const count = refRows.length;
+    suggEl.textContent = count
+      ? `${count} eligible reference${count === 1 ? '' : 's'}`
+      : 'No eligible references';
+    suggEl.classList.toggle('is-empty', count === 0);
+  }
+
+  if (refSelect) {
+    populateClaimReferenceSelect(refSelect, refRows);
+    if (selectedReference && refRows.some(row => String(row.key || '') === selectedReference)) {
+      refSelect.value = selectedReference;
+    }
+  }
+
+  renderClaimEarningInsights_(bundle || {}, refRows);
+  if (btn && typeof btn.__proofGateUpdate === 'function') {
+    btn.__proofGateUpdate();
+  }
+}
+
+function claimActivityOptions_(activities) {
+  return (Array.isArray(activities) ? activities : []).filter(activity => {
+    const code = String(activity && activity.code || '').trim().toUpperCase();
+    const label = String(activity && activity.label || '').trim().toUpperCase();
+    return code &&
+      code !== 'REDEEM' &&
+      code !== 'DAILY' &&
+      code !== 'DAILY_CHECKIN' &&
+      !label.includes('DAILY CHECK-IN');
+  });
+}
+
+function formatClaimStars_(value) {
+  const amount = Number(value || 0);
+  return (Number.isFinite(amount) ? amount : 0).toLocaleString('en-US', {
+    minimumFractionDigits: 0,
+    maximumFractionDigits: 2
+  });
+}
+
+function setClaimInsight_(valueId, noteId, value, note) {
+  const valueEl = document.getElementById(valueId);
+  const noteEl = document.getElementById(noteId);
+  if (valueEl) valueEl.textContent = value;
+  if (noteEl) noteEl.textContent = note;
+}
+
+function renderClaimEarningInsights_(bundle, refs) {
+  const profile = bundle && bundle.profile || {};
+  const insights = profile.earningInsights || {};
+  const activities = claimActivityOptions_(bundle && bundle.stars && bundle.stars.activities);
+  const eligibleCount = Array.isArray(refs) ? refs.length : 0;
+
+  setClaimInsight_(
+    'claimInsightEligible',
+    'claimInsightEligibleNote',
+    eligibleCount.toLocaleString('en-US'),
+    `${eligibleCount} resolved request${eligibleCount === 1 ? '' : 's'} ready to claim`
+  );
+
+  const decidedClaims = Number(insights.decidedClaims || 0);
+  const approvalRate = Number(insights.approvalRate);
+  setClaimInsight_(
+    'claimInsightApprovalRate',
+    'claimInsightApprovalNote',
+    decidedClaims && Number.isFinite(approvalRate) ? `${approvalRate.toFixed(approvalRate % 1 ? 1 : 0)}%` : '-',
+    decidedClaims
+      ? `${decidedClaims} decided claim${decidedClaims === 1 ? '' : 's'}`
+      : 'No decided claims yet'
+  );
+
+  const pendingClaims = Number(insights.pendingClaims || 0);
+  const pendingStars = Number(insights.pendingStars || 0);
+  setClaimInsight_(
+    'claimInsightPendingStars',
+    'claimInsightPendingNote',
+    `${formatClaimStars_(pendingStars)} stars`,
+    `${pendingClaims} claim${pendingClaims === 1 ? '' : 's'} awaiting review`
+  );
+
+  const recentStars = Number(insights.approvedStarsLast30Days || 0);
+  const previousStars = Number(insights.approvedStarsPrevious30Days || 0);
+  let recentNote = 'No approved stars in the last 30 days';
+  if (previousStars > 0) {
+    const change = Math.round(((recentStars - previousStars) / previousStars) * 100);
+    recentNote = `${change > 0 ? '+' : ''}${change}% vs prior 30 days`;
+  } else if (recentStars > 0) {
+    recentNote = 'Up from 0 in the prior 30 days';
+  }
+  setClaimInsight_(
+    'claimInsightRecentStars',
+    'claimInsightRecentNote',
+    `${formatClaimStars_(recentStars)} stars`,
+    recentNote
+  );
+
+  const list = document.getElementById('claimTopActivities');
+  if (!list) return;
+  list.replaceChildren();
+
+  const highestValue = activities
+    .filter(activity => Number(activity.baseStars || 0) > 0)
+    .sort((a, b) => Number(b.baseStars || 0) - Number(a.baseStars || 0) ||
+      String(a.label || a.code || '').localeCompare(String(b.label || b.code || '')))
+    .slice(0, 3);
+
+  if (!highestValue.length) {
+    const empty = document.createElement('p');
+    empty.className = 'claim-opportunity-empty';
+    empty.textContent = 'No earning activities are configured.';
+    list.appendChild(empty);
+    return;
+  }
+
+  highestValue.forEach((activity, index) => {
+    const row = document.createElement('div');
+    row.className = 'claim-opportunity-row';
+
+    const rank = document.createElement('span');
+    rank.className = 'claim-opportunity-rank';
+    rank.textContent = String(index + 1);
+
+    const label = document.createElement('span');
+    label.className = 'claim-opportunity-label';
+    label.textContent = String(activity.label || activity.code || 'Activity');
+
+    const value = document.createElement('strong');
+    value.className = 'claim-opportunity-value';
+    value.textContent = `+${formatClaimStars_(activity.baseStars)} stars`;
+
+    row.append(rank, label, value);
+    list.appendChild(row);
+  });
+}
+
+/**
+ * Submit Claim workspace
+ * Uses:
+ *   #suggestedBadge, #claimActivitySelect, #claimReferenceSelect, #btnQuickClaim
+ */
+function bindClaimCard(bundle, refs) {
+  const starsSection = (bundle.stars || {});
+  const activities   = Array.isArray(starsSection.activities)
+    ? starsSection.activities
+    : [];
+
+  const select     = document.getElementById('claimActivitySelect');
+  const refSelect  = document.getElementById('claimReferenceSelect');  
+  const proofInput = document.getElementById('claimProofInput');      
+  const btn        = document.getElementById('btnQuickClaim');
+
+  if (btn && proofInput && !btn.__proofGateWired) {
+    btn.__proofGateWired = true;
+
+    // Always start disabled (even if HTML forgot disabled attr)
+    btn.disabled = true;
+    btn.classList.add('is-disabled');
+    btn.setAttribute('aria-disabled', 'true');
+
+    let touched = false;
+
+    const setBtnState = (enabled) => {
+      btn.disabled = !enabled;
+      btn.classList.toggle('is-disabled', !enabled);
+      btn.setAttribute('aria-disabled', String(!enabled));
+    };
+
+    const validate = () => {
+      const raw = String(proofInput.value || '').trim();
+
+      const proofOk = !!raw && isValidHttpUrlStrict(raw);   // strict http/https only
+
+      // Activity must be selected (value must not be empty)
+      const activityOk = !select ? true : !!String(select.value || '').trim();
+      const referenceOk = !refSelect ? false : !!String(refSelect.value || '').trim();
+
+      // Only show invalid styles after user interaction
+      if (touched) {
+        // Proof field: mark invalid only if user typed something AND it's not valid
+        proofInput.classList.toggle('is-invalid', !!raw && !proofOk);
+
+        // Activity field: mark invalid if not selected
+        if (select) select.classList.toggle('is-invalid', !activityOk);
+        if (refSelect) refSelect.classList.toggle('is-invalid', !referenceOk);
+      }
+
+      setBtnState(proofOk && activityOk && referenceOk);
+    };
+
+    // Re-evaluate button state when activity changes
+    if (select && !select.__wiredClaimGate) {
+      select.__wiredClaimGate = true;
+      select.addEventListener('change', () => {
+        touched = true;
+        validate();
+      });
+    }
+
+    if (refSelect && !refSelect.__wiredClaimGate) {
+      refSelect.__wiredClaimGate = true;
+      refSelect.addEventListener('change', () => {
+        touched = true;
+        validate();
+      });
+    }
+
+    btn.__proofGateUpdate = validate;
+    btn.__claimGateReset = () => {
+      touched = false;
+      proofInput.classList.remove('is-invalid');
+      if (select) select.classList.remove('is-invalid');
+      if (refSelect) refSelect.classList.remove('is-invalid');
+      setBtnState(false);
+    };
+
+    // Initial state
+    validate();
+
+    // Mark as touched + live validate
+    const onInput = () => {
+      touched = true;
+      validate();
+    };
+
+    proofInput.addEventListener('input', onInput);
+    proofInput.addEventListener('change', onInput);
+    proofInput.addEventListener('paste', () => setTimeout(onInput, 0));
+
+    // Normalize on blur (adds https:// if missing)
+    proofInput.addEventListener('blur', () => {
+      touched = true;
+      validate();
+    });
+  }
+
+
+  // Normalize refs from the authoritative request_all response.
+  const refRows = Array.isArray(refs) ? refs : [];
+
+  // Activity dropdown
+  if (select) {
+    select.innerHTML = '';
+
+    // Placeholder option (always present)
+    const ph = document.createElement('option');
+    ph.value = '';
+    ph.textContent = 'Select activity…';
+    ph.selected = true;
+    ph.disabled = true;
+    select.appendChild(ph);
+
+    const nonRedeem = claimActivityOptions_(activities);
+
+    if (!nonRedeem.length) {
+      const opt = document.createElement('option');
+      opt.value = '';
+      opt.textContent = 'No activities configured';
+      opt.disabled = true;
+      select.appendChild(opt);
+    } else {
+      nonRedeem.forEach(a => {
+        const opt = document.createElement('option');
+        opt.value = a.code;
+        const stars = Number(a.baseStars || 0);
+        opt.textContent = `${a.label || a.code} (${stars}★)`;
+        select.appendChild(opt);
+      });
+    }
+  }
+
+  updateClaimReferencesFromQueue_(bundle, refRows);
+
+  // Quick claim button – REAL wiring
+  if (btn && !btn.__wiredQuickClaim) {
+    btn.__wiredQuickClaim = true;
+
+    btn.addEventListener('click', async function () {
+      // 1) Ensure an activity is selected
+      const activityCode = select ? String(select.value || '').trim() : '';
+      if (!activityCode) {
+        safeToast('Please choose an activity first.', 'warning');
+        if (select) select.focus();
+        return;
+      }
+
+      // 2) Get selected reference + proof URL 
+      const refKey = refSelect ? String(refSelect.value || '').trim(): '';
+      const proofURL = proofInput ? String(proofInput.value || '').trim(): '';
+
+      if (!refKey) {
+        safeToast('Please choose an eligible resolved request.', 'warning');
+        if (refSelect) {
+          refSelect.classList.add('is-invalid');
+          refSelect.focus();
+        }
+        return;
+      }
+
+      // 2b) Proof URL is REQUIRED + must be valid http/https
+      if (!proofInput) {
+        safeToast('Proof field is missing in the form.', 'danger');
+        return;
+      }
+
+      let proof = normalizeHttpUrlMaybe(proofURL);
+
+      // write back only if it became valid via safe normalization
+      if (proof && proofInput.value.trim() !== proof && isValidHttpUrlStrict(proof)) {
+        proofInput.value = proof;
+      }
+
+      if (!proof) {
+        safeToast('Please provide a proof link before submitting.', 'warning');
+        proofInput.focus();
+        return;
+      }
+
+      if (!isValidHttpUrlStrict(proof)) {
+        // No "auto https://" for invalid inputs — just flag it.
+        safeToast('Invalid link. Please paste a valid http/https URL (e.g., https://drive.google.com/...).', 'warning');
+        proofInput.classList.add('is-invalid');
+        proofInput.focus();
+        proofInput.select?.();
+        return;
+      }
+
+
+      // 3) Find activity info for nicer message
+      const allActivities = Array.isArray(activities) ? activities : [];
+      const activity = allActivities.find(a =>
+        String(a.code || '').trim() === activityCode
+      ) || {};
+
+      const label = activity.label || activityCode;
+      const baseStars = Number(activity.baseStars || 0);
+
+      const confirmMsg = baseStars
+        ? `Submit claim "${label}" for ${baseStars}★ (Ref: ${refKey})?`
+        : `Submit claim "${label}" (Ref: ${refKey})?`;
+
+      const ok = await appConfirm(confirmMsg, {
+        title: 'Submit claim?',
+        meta:  'Your entry will be routed for approval.'
+      });
+      if (!ok) return;
+
+
+      try {
+        showOverlay(true);
+
+        // 4) Payload for backend wrapper → starsSubmitClaim
+        const payload = {
+          activityCode: activityCode,
+          // We'll use subtype as a “note” on the ledger row
+          subtype: `Quick claim – ${label}`,
+          // Now send the actual reference & proof URL
+          reference: refKey,
+          proofURL: proof
+        };
+
+        // 5) Call backend
+        const res = await gas('api_submitClaim_secure', payload);
+
+        if (!res || res.ok === false) {
+          const msg =
+            res && res.error && res.error.message
+              ? res.error.message
+              : 'Submit claim failed';
+          throw new Error(msg);
+        }
+
+        const claimId = res.id;
+        safeToast(
+          claimId
+            ? `Claim submitted for approval (ID: ${claimId})`
+            : 'Claim submitted for approval',
+          'success'
+        );
+
+        proofInput.value = '';
+        if (typeof btn.__claimGateReset === 'function') {
+          btn.__claimGateReset();
+        }
+
+        // 6) Refresh profile/dashboard so counts + last activity update
+        // await initDashboardProfile();
+        await initDashboardProfile({ force: true });
+
+
+      } catch (err) {
+        console.error('[quick claim]', err);
+        safeToast(err.message || 'Failed to submit claim', 'danger');
+      } finally {
+        if (btn && typeof btn.__proofGateUpdate === 'function') {
+          btn.__proofGateUpdate();
+        } else if (btn) {
+          btn.disabled = false;
+          btn.classList.remove('is-disabled');
+          btn.setAttribute('aria-disabled', 'false');
+        }
+
+        showOverlay(false);
+      }
+    });
+  }
+}
+
+
+// Replace normalizeUrlMaybe + isValidHttpUrl with these:
+
+function looksLikeHostname_(host) {
+  // Allow localhost
+  if (host === 'localhost') return true;
+
+  // Allow IPv4
+  const m = host.match(/^(\d{1,3})(\.\d{1,3}){3}$/);
+  if (m) {
+    const parts = host.split('.').map(Number);
+    return parts.every(n => Number.isFinite(n) && n >= 0 && n <= 255);
+  }
+
+  // Require at least one dot for real domains (blocks "abc")
+  // block leading/trailing dots or empty labels
+  if (!host.includes('.')) return false;
+  if (host.startsWith('.') || host.endsWith('.')) return false;
+  if (host.includes('..')) return false;
+
+  return true;
+}
+
+function normalizeHttpUrlMaybe(str) {
+  const s = String(str || '').trim();
+  if (!s) return '';
+
+  // If it already has a scheme, don't touch it
+  const hasScheme = /^[a-zA-Z][a-zA-Z\d+\-.]*:\/\//.test(s);
+  if (hasScheme) return s;
+
+  // Do NOT auto-prefix if it contains spaces (almost certainly not a URL)
+  if (/\s/.test(s)) return s;
+
+  // Only auto-prefix if the host part looks like a real hostname (has a dot, localhost, or IP)
+  const host = s.split('/')[0].trim().toLowerCase();
+  if (!host) return s;
+
+  if (looksLikeHostname_(host)) {
+    return 'https://' + s;
+  }
+
+  // Keep original (so it will be flagged invalid)
+  return s;
+}
+
+function isValidHttpUrlStrict(str) {
+  try {
+    const u = new URL(String(str || '').trim());
+
+    // Only http/https
+    if (u.protocol !== 'http:' && u.protocol !== 'https:') return false;
+
+    // Must have a hostname
+    const host = String(u.hostname || '').trim().toLowerCase();
+    if (!host) return false;
+
+    // Stricter host rules (blocks https://abc)
+    if (!looksLikeHostname_(host)) return false;
+
+    return true;
+  } catch (e) {
+    return false;
+  }
+}
+
+// Enhanced stars summary with animations
+function updateStarsSummaryWithAnimation(balance, counts) {
+  const avail = Number(balance?.available || 0);
+  const earned = Number(balance?.earned || 0);
+  const redeemed = Number(balance?.redeemed || 0);
+  
+  // Animate counters
+  animateCounter('starsAvailable', avail);
+  animateCounter('starsEarned', earned);
+  animateCounter('starsRedeemed', redeemed);
+  
+  // Update progress bars
+  const total = Math.max(earned, 1);
+  updateProgressBar('availableProgress', (avail / total) * 100);
+  updateProgressBar('earnedProgress', 100);
+  updateProgressBar('redeemedProgress', (redeemed / total) * 100);
+  
+  // Update counts
+  if (counts) {
+    animateCounter('summaryTotal', counts.total || 0);
+    animateCounter('summaryPending', counts.pending || 0);
+    animateCounter('summaryApproved', counts.approved || 0);
+    animateCounter('summaryRejected', counts.rejected || 0);
+    animateCounter('summaryRedemptions', counts.redemptions || 0);
+  }
+}
+
+function animateCounter(elementId, targetValue) {
+  const el = document.getElementById(elementId);
+  if (!el) return;
+  
+  const startValue = parseInt(el.textContent) || 0;
+  const duration = 1000;
+  const startTime = performance.now();
+  
+  el.setAttribute('data-animating', 'true');
+  
+  function update(currentTime) {
+    const elapsed = currentTime - startTime;
+    const progress = Math.min(elapsed / duration, 1);
+    
+    const easeOutQuart = 1 - Math.pow(1 - progress, 4);
+    const currentValue = Math.floor(startValue + (targetValue - startValue) * easeOutQuart);
+    
+    el.textContent = currentValue.toLocaleString();
+    
+    if (progress < 1) {
+      requestAnimationFrame(update);
+    } else {
+      el.removeAttribute('data-animating');
+    }
+  }
+  
+  requestAnimationFrame(update);
+}
+
+function updateProgressBar(elementId, percentage) {
+  const el = document.getElementById(elementId);
+  if (!el) return;
+  
+  setTimeout(() => {
+    el.style.transform = `scaleX(${Math.min(percentage / 100, 1)})`;
+  }, 100);
+}
+
+function bindProfileSummary(bundle) {
+  const balance = bundle?.balance || {};
+  const counts  = bundle?.profile?.counts || {};
+
+  const available = Number(balance.available || 0);
+  const earned    = Number(balance.earned    || 0);
+  const redeemed  = Number(balance.redeemed  || 0);
+
+  updateStarsSummaryWithAnimation({ available, earned, redeemed }, counts);
+}
+
+function bindRecentActivity(bundle) {
+  const container = document.getElementById('recentActivityContainer');
+  if (!container) return;
+
+  container.innerHTML = '';
+
+  const profile = bundle.profile || {};
+  const last    = profile.last  || null;
+
+  if (!last) {
+    container.innerHTML = '<div class="text-muted small">No activity yet.</div>';
+    return;
+  }
+
+  const date = fmtDateShort(last.timestamp);
+  const title = (last.activityLabel || last.activityCode || 'Activity') +
+    (last.subtype ? ` (${last.subtype})` : '');
+  const stars = Number(last.stars || 0);
+  const badgeCls = statusBadgeClass(last.status);
+  const statusLabel = String(last.status || '').trim() || '—';
+
+  container.innerHTML = `
+    <div class="activity-item-small">
+      <div class="activity-date">${date}</div>
+      <div class="activity-title">${title}</div>
+      <div class="activity-stars ${stars < 0 ? 'negative' : 'positive'}">${stars}</div>
+      <span class="status-badge ${badgeCls}">${statusLabel}</span>
+    </div>
+  `;
+}
+
+
+function getRedemptionsFromBundle(bundle) {
+  if (!bundle) return [];
+
+  if (Array.isArray(bundle.redemptions) && bundle.redemptions.length) {
+    return bundle.redemptions;
+  }
+
+  let source = [];
+  if (Array.isArray(bundle.ledger)) {
+    source = bundle.ledger;
+  } else if (bundle.ledgerPage && Array.isArray(bundle.ledgerPage.items)) {
+    source = bundle.ledgerPage.items;
+  }
+
+  if (!Array.isArray(source) || !source.length) {
+    return [];
+  }
+
+  // be tolerant about key casing
+  const redemptions = source.filter(row => {
+    const code = String(
+      row.activityCode ||
+      row.ActivityCode ||
+      row.activity_code ||
+      ''
+    ).trim().toUpperCase();
+
+    return code === 'REDEEM';
+  });
+
+  return redemptions;
+}
+
+
+
+/**
+ * My Redemptions table
+ */
+function bindRedemptions(bundle) {
+  const all = getRedemptionsFromBundle(bundle);
+
+  const tbody     = document.getElementById('redemptionsTbody');
+  const totalEl   = document.getElementById('redemptionsTotalCount');
+  const showingEl = document.getElementById('redemptionsShowingText');
+  const pagEl     = document.getElementById('redemptionsPagination');
+  const filterEl  = document.getElementById('redemptionsStatusFilter');
+
+  if (!tbody || !totalEl || !showingEl || !pagEl) return;
+
+  const statusFilter = filterEl
+    ? String(filterEl.value || 'ALL').toLowerCase()
+    : 'all';
+
+  let filtered = all;
+  if (statusFilter !== 'all') {
+    filtered = all.filter(function (r) {
+      return String(r.status || '').trim().toLowerCase() === statusFilter;
+    });
+  }
+
+  const latest3Keys = new Set(
+    filtered
+      .slice()
+      .sort((a, b) => {
+        const ta = toEpoch_(a.timestamp || a.createdAt || a.date);
+        const tb = toEpoch_(b.timestamp || b.createdAt || b.date);
+        return tb - ta; 
+      })
+      .slice(0, 3)
+      .map(tokenClaimRowKey_)
+  );
+
+  const total = filtered.length;
+  totalEl.textContent = total + ' total';
+
+  const pageSize = window.__RED_PAGE_SIZE || 10;
+  const maxPage  = Math.max(1, Math.ceil(total / pageSize));
+  if (window.__redPage > maxPage) window.__redPage = maxPage;
+  const page = window.__redPage;
+
+  const startIdx = (page - 1) * pageSize;
+  const endIdx   = Math.min(startIdx + pageSize, total);
+  const slice    = filtered.slice(startIdx, endIdx);
+
+  tbody.innerHTML = '';
+
+  if (!slice.length) {
+    const emptyRow = document.createElement('tr');
+    emptyRow.innerHTML = `
+      <td colspan="6" class="text-center text-muted" style="padding: 40px 20px;">
+        <i class="fa-solid fa-inbox" style="font-size: 48px; opacity: 0.3; margin-bottom: 16px; display: block;"></i>
+        <div style="font-size: 16px; font-weight: 600; margin-bottom: 8px;">No Token Claims Found</div>
+        <div style="font-size: 14px; opacity: 0.7;">You haven't made any token claims yet.</div>
+      </td>
+    `;
+    tbody.appendChild(emptyRow);
+    
+    if (showingEl) showingEl.textContent = 'Showing 0-0 of 0';
+    if (pagEl) pagEl.innerHTML = '';
+    
+    return;
+  }
+
+  slice.forEach(function (row) {
+    const tr = document.createElement('tr');
+
+    if (latest3Keys.has(tokenClaimRowKey_(row))) {
+      tr.classList.add('token-claims-latest');
+    }
+
+    const date = fmtDateShort(row.timestamp);
+    const item = (row.activityLabel || row.activityCode || 'Redeem') +
+      (row.subtype ? ` (${row.subtype})` : '');
+    const stars = Number(row.stars || 0);
+    const cls = stars < 0 ? 'negative' : 'positive';
+    const badge = statusBadgeClass(row.status);
+    const statusLabel = String(row.status || '').trim() || '—';
+    const note = row.approvalNote || row.note || '—';
+
+    tr.innerHTML = `
+      <td>${date}</td>
+      <td>${item}</td>
+      <td><span class="stars-value ${cls}">${stars}</span></td>
+      <td><span class="status-badge ${badge}">${statusLabel}</span></td>
+      <td>${note}</td>
+      <td class="text-end"></td>
+    `;
+
+    const actionCell = tr.lastElementChild;
+    const stLc = statusLabel.toLowerCase();
+    if (stLc === 'pending' || stLc === 'submitted') {
+      const btn = document.createElement('button');
+      btn.className = 'action-btn cancel';
+      btn.textContent = 'Cancel';
+      btn.addEventListener('click', function () {
+        handleCancelRedemption(row.id);
+      });
+      actionCell.appendChild(btn);
+    } else {
+      actionCell.textContent = '—';
+    }
+
+    tbody.appendChild(tr);
+  });
+
+  if (total) {
+    showingEl.textContent = `Showing ${startIdx + 1}-${endIdx} of ${total}`;
+  } else {
+    showingEl.textContent = 'Showing 0-0 of 0';
+  }
+
+  pagEl.innerHTML = '';
+  if (maxPage > 1) {
+    const makeBtn = function (label, pageNum, disabled, active) {
+      const b = document.createElement('button');
+      b.className = 'page-btn' + (active ? ' active' : '');
+      b.textContent = label;
+      if (disabled) {
+        b.disabled = true;
+      } else if (!active) {
+        b.addEventListener('click', function () {
+          window.__redPage = pageNum;
+          bindRedemptions(window.__starsProfileBundle || {});
+        });
+      }
+      return b;
+    };
+
+    pagEl.appendChild(makeBtn('«', 1, page === 1, false));
+    for (let p = 1; p <= maxPage; p++) {
+      pagEl.appendChild(makeBtn(String(p), p, false, p === page));
+    }
+    pagEl.appendChild(makeBtn('»', maxPage, page === maxPage, false));
+  }
+}
+
+
+/**
+ * Cancel redemption action
+ */
+async function handleCancelRedemption(id) {
+  if (!id) return;
+
+  const ok = await appConfirm(
+    'Cancel this token claim request?',
+    { title: 'Cancel Token Claim' }
+  );
+  if (!ok) return;
+
+  try { showOverlay(true); } catch (e) {}
+
+  try {
+    await gas('starsCancelMyRedemption', { id: id, note: '' });
+    safeToast('Token claim cancelled.', 'success');
+    // await initDashboardProfile();
+    await initDashboardProfile({ force: true });
+
+  } catch (err) {
+    console.error('[handleCancelRedemption]', err);
+    safeToast('Failed to cancel token claim: ' + err.message, 'danger');
+  } finally {
+    try { showOverlay(false); } catch (e) {}
+  }
+}
+
+
+/**
+ * My Ledger table
+ * Expects either:
+ *   bundle.ledger (array)
+ * or
+ *   bundle.ledgerPage = { items, total, page, pageSize }
+ */
+function bindLedger(bundle) {
+  const tbody   = document.getElementById('ledgerTbody');
+  const showing = document.getElementById('ledgerShowingText');
+  const pagEl   = document.getElementById('ledgerPagination');
+
+  if (!tbody || !showing || !pagEl) return;
+
+  const pageObj =
+    bundle && bundle.ledgerPage && Array.isArray(bundle.ledgerPage.items)
+      ? bundle.ledgerPage
+      : null;
+
+  // Prefer server-paged items if available
+  const items = pageObj
+    ? pageObj.items
+    : (Array.isArray(bundle.ledger) ? bundle.ledger : []);
+
+  const total = pageObj && Number.isFinite(Number(pageObj.total))
+    ? Number(pageObj.total)
+    : items.length;
+
+  const pageSize = pageObj && Number.isFinite(Number(pageObj.pageSize))
+    ? Number(pageObj.pageSize)
+    : (window.__LEDGER_PAGE_SIZE || 10);
+
+  let page = pageObj && Number.isFinite(Number(pageObj.page))
+    ? Number(pageObj.page)
+    : (window.__ledgerPage || 1);
+
+  const maxPage = Math.max(1, Math.ceil(total / pageSize));
+  if (page > maxPage) page = maxPage;
+  if (page < 1) page = 1;
+  window.__ledgerPage = page;
+
+  const startIdx = (page - 1) * pageSize;
+  const endIdx   = Math.min(startIdx + pageSize, total);
+
+  const visible = pageObj
+    ? items
+    : items.slice(startIdx, endIdx);
+
+  tbody.innerHTML = '';
+
+  if (!visible.length) {
+    const emptyRow = document.createElement('tr');
+    emptyRow.innerHTML = `
+      <td colspan="6" class="text-center text-muted" style="padding: 40px 20px;">
+        <i class="fa-solid fa-book" style="font-size: 48px; opacity: 0.3; margin-bottom: 16px; display: block;"></i>
+        <div style="font-size: 16px; font-weight: 600; margin-bottom: 8px;">No Ledger Entries Found</div>
+        <div style="font-size: 14px; opacity: 0.7;">Your activity ledger is empty. Start earning stars to see your history here!</div>
+      </td>
+    `;
+    tbody.appendChild(emptyRow);
+    
+    if (showing) showing.textContent = 'Showing 0-0 of 0';
+    if (pagEl) pagEl.innerHTML = '';
+    
+    return;
+  }
+
+  visible.forEach((row) => {
+    const tr = document.createElement('tr');
+
+    const date = fmtDateShort(row.timestamp || row.createdAt || row.date);
+
+    const actBase =
+      row.activityLabel ||
+      row.activity ||
+      row.activityCode ||
+      row.ActivityCode ||
+      'Activity';
+
+    const subtype = row.subtype || row.rewardName || row.itemName || '';
+    const act = subtype ? `${actBase} (${subtype})` : actBase;
+
+    const starsNum = Number(
+      row.stars ??
+      row.amount ??
+      row.points ??
+      row.totalStars ??
+      0
+    ) || 0;
+
+    const cls = starsNum < 0 ? 'negative' : 'positive';
+
+    const timeStamp = row.timestamp || '';
+    const statusLabel = String(row.status || row.state || '').trim() || '—';
+    const stCls = statusBadgeClass(statusLabel);
+    const refText = fmtLedgerTimeStamp(timeStamp);
+
+    const note = row.approvalNote || row.note || '—';
+
+    tr.innerHTML = `
+      <td>${date}</td>
+      <td>${act}</td>
+      <td><span class="stars-value ${cls}">${starsNum}</span></td>
+      <td>${refText ? `<span class="ref-link">${escapeHtml_(refText)}</span>` : '—'}</td>
+      <td><span class="status-badge ${stCls}">${statusLabel}</span></td>
+      <td>${note}</td>
+    `;
+
+    tbody.appendChild(tr);
+  });
+
+  if (!total) {
+    showing.textContent = 'Showing 0-0 of 0';
+  } else {
+    showing.textContent = `Showing ${startIdx + 1}-${endIdx} of ${total}`;
+  }
+
+  // --- Pagination ---
+  pagEl.innerHTML = '';
+  if (maxPage > 1) {
+    const makeBtn = (label, pageNum, disabled, active) => {
+      const b = document.createElement('button');
+      b.className = 'page-btn' + (active ? ' active' : '');
+      b.textContent = label;
+
+      if (disabled) {
+        b.disabled = true;
+      } else if (!active) {
+        b.addEventListener('click', () => {
+          window.__ledgerPage = pageNum;
+
+          // If server paging is available, load from server; else re-render locally
+          if (bundle && bundle.ledgerPage) loadLedgerPage(pageNum);
+          else bindLedger(window.__starsProfileBundle || {});
+        });
+      }
+      return b;
+    };
+
+    pagEl.appendChild(makeBtn('«', 1, page === 1, false));
+    for (let p = 1; p <= maxPage; p++) {
+      pagEl.appendChild(makeBtn(String(p), p, false, p === page));
+    }
+    pagEl.appendChild(makeBtn('»', maxPage, page === maxPage, false));
+  }
+}
+
+
+
+
+/**
+ * My Queues (Assigned to me/and to I submitted ticket)
+ */
+
+function escapeHtml_(s) {
+  return String(s ?? '')
+    .replace(/&/g, '&amp;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;')
+    .replace(/"/g, '&quot;')
+    .replace(/'/g, '&#39;');
+}
+
+function safeMyQueueUrl_(value) {
+  try {
+    const parsed = new URL(String(value || '').trim());
+    return parsed.protocol === 'https:' || parsed.protocol === 'http:' ? parsed.href : '';
+  } catch (err) {
+    return '';
+  }
+}
+
+function bindMyQueues(bundle) {
+  const queue = normalizeMyQueuePayload_((bundle && bundle.myQueue) || {});
+  const rows = queue.items;
+
+  const elTbody    = document.getElementById('myqTbody');
+  const elSearch   = document.getElementById('myqSearchInput');
+  const elStatus   = document.getElementById('myqStatusFilter');
+  const elTotal    = document.getElementById('myqTotalCount');
+  const elShowing  = document.getElementById('myqShowingText');
+  const elPag      = document.getElementById('myqPagination');
+
+  if (!elTbody || !elSearch || !elStatus || !elTotal || !elShowing || !elPag) {
+    console.warn('[bindMyQueues] required DOM elements not found');
+    return;
+  }
+
+  // Search and filters always ask request_all for a fresh server page.
+  if (!elSearch.dataset.boundMyqSearch) {
+    elSearch.addEventListener('input', () => {
+      window.__myqPage = 1;
+      clearTimeout(window.__myqSearchTimer);
+      window.__myqSearchTimer = setTimeout(() => {
+        loadMyQueuesPage_(1).catch(err => console.warn('[myQueue search]', err));
+      }, 300);
+    });
+    elSearch.dataset.boundMyqSearch = '1';
+  }
+
+  if (!elStatus.dataset.boundMyqStatus) {
+    elStatus.addEventListener('change', () => {
+      window.__myqPage = 1;
+      loadMyQueuesPage_(1).catch(err => console.warn('[myQueue status]', err));
+    });
+    elStatus.dataset.boundMyqStatus = '1';
+  }
+
+  const selectedStatus = elStatus.value || 'ALL';
+  elStatus.innerHTML = '';
+  const allOption = document.createElement('option');
+  allOption.value = 'ALL';
+  allOption.textContent = 'All statuses';
+  elStatus.appendChild(allOption);
+  queue.statuses.forEach(status => {
+    const option = document.createElement('option');
+    option.value = status;
+    option.textContent = status;
+    elStatus.appendChild(option);
+  });
+  elStatus.value = queue.statuses.includes(selectedStatus) ? selectedStatus : 'ALL';
+
+  const rawSearch = String(elSearch.value || '').trim();
+  const statusFilter = elStatus.value || 'ALL';
+  const total = queue.total;
+  const pageSize = queue.pageSize;
+  const page = queue.page;
+  const maxPage = Math.max(1, Math.ceil(total / pageSize));
+  window.__myqPage = page;
+  elTotal.textContent = `${total} total`;
+
+  if (!rows.length) {
+    const safeSearch = escapeHtml_(rawSearch);
+    const safeStatus = escapeHtml_(statusFilter);
+
+    let msg = '';
+    let icon = 'fa-inbox';
+    let subtext = '';
+    
+    if (rawSearch && statusFilter !== 'ALL') {
+      msg = `No queues matching <span class="myq-search-highlight">'${safeSearch}'</span> with status <span class="myq-search-highlight">'${safeStatus}'</span>`;
+      icon = 'fa-filter-circle-xmark';
+      subtext = 'Try adjusting your filters';
+    } else if (rawSearch) {
+      msg = `No queues matching <span class="myq-search-highlight">'${safeSearch}'</span>`;
+      icon = 'fa-magnifying-glass';
+      subtext = 'Try adjusting your search';
+    } else if (statusFilter !== 'ALL') {
+      msg = `No queues with status <span class="myq-search-highlight">'${safeStatus}'</span>`;
+      icon = 'fa-filter-circle-xmark';
+      subtext = 'Try selecting a different status';
+    } else {
+      msg = 'No requests assigned to or submitted by you yet';
+      icon = 'fa-inbox';
+      subtext = 'Requests will appear here after the next Jira queue sync';
+    }
+
+    elTbody.innerHTML = `
+      <tr>
+        <td colspan="5" class="text-center text-muted" style="padding: 40px 20px;">
+          <i class="fa-solid ${icon}" style="font-size: 48px; opacity: 0.3; margin-bottom: 16px; display: block;"></i>
+          <div style="font-size: 16px; font-weight: 600; margin-bottom: 8px;">${msg}</div>
+          <div style="font-size: 14px; opacity: 0.7;">${subtext}</div>
+        </td>
+      </tr>
+    `;
+
+    elShowing.textContent = 'Showing 0-0 of 0';
+    elPag.innerHTML = '';
+    return;
+  }
+
+  const startIdx = (page - 1) * pageSize;
+  const endIdx = Math.min(startIdx + rows.length, total);
+
+  const html = rows.map(r => {
+    const key     = r.key || r.issueKey || r.jiraKey || '';
+    const summary = r.summary || r.title || '';
+    const status  = r.status || r.statusName || '';
+    const updatedRaw = r.updated || r.updatedAt || r.lastUpdated || '';
+    const updated = updatedRaw ? fmtDateTimeShort(updatedRaw) : '';
+    const link = safeMyQueueUrl_(r.url || r.browseUrl || r.link || '');
+    const statusSlug = String(status || '')
+      .trim()
+      .toLowerCase()
+      .replace(/[^a-z0-9]+/g, '-')
+      .replace(/^-+|-+$/g, '');
+    const statusClass = statusSlug ? `status-pill status-pill-${statusSlug}` : 'status-pill';
+
+    return `
+      <tr>
+        <td>${escapeHtml_(key)}</td>
+        <td>${escapeHtml_(summary)}</td>
+        <td><span class="${escapeAttr(statusClass)}">${escapeHtml_(status)}</span></td>
+        <td>${escapeHtml_(updated)}</td>
+        <td>
+          ${
+            link
+              ? `<a href="${escapeAttr(link)}" target="_blank" rel="noopener noreferrer">Open</a>`
+              : ''
+          }
+        </td>
+      </tr>
+    `;
+  }).join('');
+
+  elTbody.innerHTML = html;
+  elShowing.textContent = `Showing ${startIdx + 1}-${endIdx} of ${total}`;
+
+  elPag.innerHTML = '';
+  if (maxPage > 1) {
+    const makeBtn = (label, pageNum, disabled, active, title) => {
+      const b = document.createElement('button');
+      b.className = 'page-btn' + (active ? ' active' : '');
+      b.textContent = label;
+      b.type = 'button';
+      b.title = title || `Page ${pageNum}`;
+      b.setAttribute('aria-label', b.title);
+
+      if (disabled) {
+        b.disabled = true;
+      } else if (!active) {
+        b.addEventListener('click', () => {
+          window.__myqPage = pageNum;
+          loadMyQueuesPage_(pageNum).catch(err => console.warn('[myQueue page]', err));
+        });
+      }
+      return b;
+    };
+
+    elPag.appendChild(makeBtn('\u00ab', 1, page === 1, false, 'First page'));
+
+    const visiblePages = new Set([1, maxPage]);
+    for (let candidate = page - 2; candidate <= page + 2; candidate++) {
+      if (candidate >= 1 && candidate <= maxPage) visiblePages.add(candidate);
+    }
+    let previousPage = 0;
+    Array.from(visiblePages).sort((a, b) => a - b).forEach(pageNumber => {
+      if (previousPage && pageNumber - previousPage > 1) {
+        const gap = document.createElement('span');
+        gap.className = 'page-gap';
+        gap.textContent = '...';
+        gap.setAttribute('aria-hidden', 'true');
+        elPag.appendChild(gap);
+      }
+      elPag.appendChild(makeBtn(String(pageNumber), pageNumber, false, pageNumber === page));
+      previousPage = pageNumber;
+    });
+
+    elPag.appendChild(makeBtn('\u00bb', maxPage, page === maxPage, false, 'Last page'));
+  }
+}
+
+
+
+
+
+/**
+ * Admin visibility 
+ */
+function bindAdminVisibility(bundle) {
+  const who = bundle.whoami || {};
+  const isAdmin = !!who.isAdmin;
+
+  const adminLi = document.getElementById('adminTabLi');
+  const adminOnlyEls = document.querySelectorAll('[data-admin-only]');
+
+  if (!isAdmin) {
+    if (adminLi) adminLi.style.display = 'none';
+    adminOnlyEls.forEach(function (el) { el.style.display = 'none'; });
+  } else {
+    if (adminLi) adminLi.style.display = '';
+    adminOnlyEls.forEach(function (el) { el.style.display = ''; });
+  }
+}
+
+// ======================================
+// One-time wiring for filters/events
+// ======================================
+function wireProfileEventsOnce() {
+  // --- existing wiring (redemptions) ---
+  const redFilter = document.getElementById('redemptionsStatusFilter');
+  if (redFilter && !redFilter.__wired) {
+    redFilter.__wired = true;
+    redFilter.addEventListener('change', function () {
+      window.__redPage = 1;
+      bindRedemptions(window.__starsProfileBundle || {});
+    });
+  }
+
+  // --- NEW: Redeem filters ---
+  const catSel    = document.getElementById('redeemCategoryFilter');
+  const sortSel   = document.getElementById('redeemSortFilter');
+  const searchInp = document.getElementById('redeemSearchInput');
+
+
+  if (catSel && !catSel.__wired) {
+    catSel.__wired = true;
+    catSel.addEventListener('change', () => {
+      renderRedeemGrid();
+    });
+  }
+
+  if (sortSel && !sortSel.__wired) {
+    sortSel.__wired = true;
+    sortSel.addEventListener('change', () => {
+      renderRedeemGrid();
+    });
+  }
+
+  if (searchInp && !searchInp.__wired) {
+    searchInp.__wired = true;
+    let timer = null;
+    searchInp.addEventListener('input', () => {
+      if (timer) clearTimeout(timer);
+      timer = setTimeout(() => {
+        renderRedeemGrid();
+      }, 200); // debounce
+    });
+  }
+}
+</script>

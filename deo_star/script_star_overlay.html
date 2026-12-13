@@ -1,0 +1,85 @@
+<script>
+/* === Star overlay: init once, safe if overlay absent === */
+(function StarOverlay(){
+  function initStarField(){
+    const host = document.querySelector('#overlay .star-field');
+    if (!host) return false;
+
+    // clear any previous stars to avoid duplicates (hot reload / re-nav)
+    host.textContent = '';
+
+    const STAR_COUNT = 100;   // tweak density here
+    const frag = document.createDocumentFragment();
+
+    for (let i = 0; i < STAR_COUNT; i++) {
+      const s = document.createElement('span');
+      s.className = 'twinkle';
+
+      // random position
+      s.style.left = (Math.random() * 100).toFixed(2) + '%';
+      s.style.top  = (Math.random() * 100).toFixed(2) + '%';
+
+      // random size & timing
+      const size = (0.8 + Math.random()*2.2).toFixed(2); // 0.8–3px
+      s.style.width  = size + 'px';
+      s.style.height = size + 'px';
+      s.style.animationDelay    = (Math.random()*2.4).toFixed(2) + 's';
+      s.style.animationDuration = (1.8 + Math.random()*2.2).toFixed(2) + 's';
+
+      frag.appendChild(s);
+    }
+    host.appendChild(frag);
+    return true;
+  }
+
+  // init once DOM is ready (or immediately if already ready)
+  if (document.readyState === 'loading') {
+    document.addEventListener('DOMContentLoaded', initStarField, { once: true });
+  } else {
+    initStarField();
+  }
+
+  // expose manual reinit if you ever re-render overlay markup
+  window.__initOverlayStars = initStarField;
+
+  /* === Patch showOverlay once it exists (no ReferenceError) === */
+  (function patchShowOverlay(){
+    if (window.__showOverlayPatched) return;
+
+    function ariaUpdate(b){
+      const ov = document.getElementById('overlay');
+      ov?.querySelector('.overlay-star')?.setAttribute('aria-busy', b ? 'true' : 'false');
+    }
+
+    function install(){
+      const orig = window.showOverlay;
+      if (typeof orig !== 'function') return;
+
+      // avoid double-wrapping
+      if (orig.__wrapped) { window.__showOverlayPatched = true; return; }
+
+      const wrapped = function(b){
+        const r = orig.apply(this, arguments);
+        ariaUpdate(!!b);
+        return r;
+      };
+      wrapped.__wrapped = true;
+      window.showOverlay = wrapped;
+      window.__showOverlayPatched = true;
+    }
+
+    // install now or poll briefly until showOverlay appears
+    if (typeof window.showOverlay === 'function') {
+      install();
+    } else {
+      const iv = setInterval(() => {
+        if (typeof window.showOverlay === 'function') {
+          clearInterval(iv);
+          install();
+        }
+      }, 50);
+      setTimeout(() => clearInterval(iv), 5000); // stop polling after 5s
+    }
+  })();
+})();
+</script>

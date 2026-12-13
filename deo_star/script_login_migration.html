@@ -1,0 +1,78 @@
+<script>
+(function () {
+  const noticeKey = 'xsStarsNotice:ms365-login-migration-v1';
+  let shownInMemory = false;
+
+  function wasShownThisSession_() {
+    if (shownInMemory) return true;
+    try {
+      return sessionStorage.getItem(noticeKey) === 'shown';
+    } catch (_) {
+      return false;
+    }
+  }
+
+  function markShownThisSession_() {
+    shownInMemory = true;
+    try {
+      sessionStorage.setItem(noticeKey, 'shown');
+    } catch (_) {}
+  }
+
+  function openPasswordResetFlow_() {
+    const migrationEl = document.getElementById('loginMigrationModal');
+    const authEl = document.getElementById('authModal');
+    if (!migrationEl || !authEl || !window.bootstrap || !bootstrap.Modal) return;
+
+    migrationEl.addEventListener('hidden.bs.modal', function () {
+      if (window.XSAuth && typeof window.XSAuth.wire === 'function') window.XSAuth.wire();
+
+      const authNotice = document.getElementById('authNotice');
+      if (authNotice) {
+        authNotice.textContent = 'Enter your Microsoft 365 email, then select Forgot your password?';
+        authNotice.classList.remove('is-warning');
+        authNotice.classList.add('is-visible');
+      }
+
+      bootstrap.Modal.getOrCreateInstance(authEl, {
+        backdrop: 'static',
+        keyboard: false
+      }).show();
+
+      setTimeout(function () {
+        const emailInput = document.getElementById('authEmail');
+        if (emailInput) emailInput.focus();
+      }, 180);
+    }, { once: true });
+
+    bootstrap.Modal.getOrCreateInstance(migrationEl).hide();
+  }
+
+  function wireLoginMigrationNotice_() {
+    const modalEl = document.getElementById('loginMigrationModal');
+    const resetBtn = document.getElementById('loginMigrationResetBtn');
+    if (!modalEl || !window.bootstrap || !bootstrap.Modal) return;
+
+    if (resetBtn && !resetBtn.__loginMigrationWired) {
+      resetBtn.__loginMigrationWired = true;
+      resetBtn.addEventListener('click', openPasswordResetFlow_);
+    }
+
+    if (wasShownThisSession_()) return;
+    markShownThisSession_();
+    bootstrap.Modal.getOrCreateInstance(modalEl).show();
+  }
+
+  window.showLoginMigrationNotice = function () {
+    const modalEl = document.getElementById('loginMigrationModal');
+    if (!modalEl || !window.bootstrap || !bootstrap.Modal) return;
+    bootstrap.Modal.getOrCreateInstance(modalEl).show();
+  };
+
+  if (document.readyState === 'loading') {
+    document.addEventListener('DOMContentLoaded', wireLoginMigrationNotice_, { once: true });
+  } else {
+    wireLoginMigrationNotice_();
+  }
+})();
+</script>

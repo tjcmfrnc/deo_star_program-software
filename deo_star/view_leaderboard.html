@@ -1,0 +1,70 @@
+        <div class="tab-content" id="tab-leader">
+          <div class="leaderboard-header">
+            <!-- LEFT: title + meta -->
+            <div class="leaderboard-header-left">
+              <div class="leaderboard-title-icon">
+                <i class="fa-solid fa-ranking-star"></i>
+              </div>
+
+              <div class="leaderboard-title-text">
+                <div class="leaderboard-title-row">
+                  <div id="leaderboardTitle"
+                      class="mb-0"
+                      role="heading"
+                      aria-level="2">
+                    Leaderboard
+                  </div>
+
+                  <span id="leaderboardTotalCount"
+                        class="leaderboard-total text-muted small">
+                    <!-- JS will fill (e.g. "24 members") -->
+                  </span>
+                </div>
+
+                <div class="leaderboard-subtitle text-muted small">
+                  Top XS-DEO members based on Stars
+                </div>
+              </div>
+            </div>
+
+            <!-- RIGHT: toggles + filters -->
+            <div class="leaderboard-header-right">
+              <!-- Mode toggle: overall Stars vs per-Activity (Event Winner etc.) -->
+              <div id="leaderboardModeToggle" class="leaderboard-mode-toggle">
+                <button class="mode-btn active" data-mode="stars">
+                  <i class="fa-solid fa-star"></i>
+                  Total Stars
+                </button>
+                <button class="mode-btn" data-mode="event">
+                  <i class="fa-solid fa-trophy"></i>
+                  Stars per Activities
+                </button>
+              </div>
+
+              <!-- ActivityCode filter (EV_WIN, MD_DEPOSIT, etc.) -->
+              <div class="leaderboard-activity-wrapper">
+                <select id="leaderboardActivityFilter" class="leaderboard-activity-filter">
+                  <!-- JS (bindLeaderboardActivityFilter) will populate this -->
+                  <option value="ALL">Overall (all activities)</option>
+                </select>
+              </div>
+
+              <!-- Range filters (week / month / all) -->
+              <div id="leaderboardFilters" class="leaderboard-filters">
+                <button class="filter-btn" data-range="week">This Week</button>
+                <button class="filter-btn" data-range="month">This Month</button>
+                <button class="filter-btn active" data-range="all">All Time</button>
+              </div>
+            </div>
+          </div>
+
+          <div class="leaderboard-insights" id="leaderboardInsights"></div>
+
+          <!-- JS will inject podium into this -->
+          <div class="podium-container" id="leaderboardPodium"></div>
+
+          <!-- JS will inject 4th+ list into this -->
+          <div class="leaderboard-list" id="leaderboardList"></div>
+        </div>
+
+        <!-- Games Tab -->

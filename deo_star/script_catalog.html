@@ -1,0 +1,1035 @@
+<script>
+function mergeCatalogFields_(incoming, previous) {
+  const prev = new Map(
+    (Array.isArray(previous) ? previous : []).map(it => [
+      String(it.code || it.id || '').toUpperCase(),
+      it
+    ])
+  );
+
+  return (Array.isArray(incoming) ? incoming : []).map(it => {
+    const k = String(it.code || it.id || '').toUpperCase();
+    const p = prev.get(k);
+    if (!p) return it;
+
+    // Preserve “optional” fields if backend didn’t return them
+    return {
+      ...p,
+      ...it,
+      imageUrl: it.imageUrl || p.imageUrl || '',
+      description: it.description || p.description || '',
+      category: it.category || p.category || ''
+    };
+  });
+}
+
+// Offline-safe fallback image (no DNS/network needed)
+window.__REDEEM_FALLBACK_IMG = window.__REDEEM_FALLBACK_IMG || (
+  'data:image/svg+xml;charset=utf-8,' +
+  encodeURIComponent(`
+    <svg xmlns="http://www.w3.org/2000/svg" width="400" height="300" viewBox="0 0 400 300">
+      <defs>
+        <linearGradient id="g" x1="0" y1="0" x2="1" y2="1">
+          <stop offset="0" stop-color="#f3f4f6"/>
+          <stop offset="1" stop-color="#e5e7eb"/>
+        </linearGradient>
+      </defs>
+      <rect width="400" height="300" fill="url(#g)"/>
+      <circle cx="200" cy="135" r="40" fill="#d1d5db"/>
+      <text x="200" y="220" text-anchor="middle" font-family="Arial" font-size="20" fill="#6b7280">
+        Reward
+      </text>
+    </svg>
+  `)
+);
+
+function safeHttpImageUrl_(url) {
+  const s = String(url || '').trim();
+  if (!s) return '';
+  // Allow data: images too
+  if (/^data:image\//i.test(s)) return s;
+
+  // Only allow http/https for remote images
+  if (!/^https?:\/\//i.test(s)) return '';
+  return s;
+}
+
+
+// ======================================
+// Small helpers
+// ======================================
+function applyUserCardBackground(url) {
+  const coverEl = document.getElementById('profileCoverMedia') || document.getElementById('userCard');
+  if (!coverEl || !url) return;
+
+  coverEl.style.backgroundImage = `url("${url}")`;
+  coverEl.style.backgroundSize = 'cover';
+  coverEl.style.backgroundPosition = 'center';
+  coverEl.style.backgroundRepeat = 'no-repeat';
+}
+
+// convenience to find an item by code from whatever you loaded before
+function findAdminCatalogItemByCode(code) {
+  code = String(code || '').toUpperCase();
+  const list = Array.isArray(window.__adminCatalogItems)
+    ? window.__adminCatalogItems
+    : [];
+  return list.find(it =>
+    String(it.code || it.id || '').toUpperCase() === code
+  ) || null;
+}
+
+// ======================================
+// Redeem tab: silent catalog sync (from Admin changes)
+// ======================================
+window.__redeemCatalogSync = window.__redeemCatalogSync || {
+  wired: false,
+  timer: null,
+  pendingList: null
+};
+
+function normalizeCatalogItemForRedeem_(raw) {
+  const base = normalizeAdminCatalogItem(raw);
+
+  const description =
+    raw.description || raw.Description ||
+    raw.desc || raw.Desc ||
+    '';
+
+  return {
+    ...base,
+    description
+  };
+}
+
+function setRedeemCatalogFromServer_(serverList) {
+  const list = Array.isArray(serverList) ? serverList : [];
+  const normalized = list.map(normalizeCatalogItemForRedeem_);
+  window.__redeemCatalog = mergeCatalogFields_(normalized, window.__redeemCatalog);
+
+  window.__starsProfileBundle = window.__starsProfileBundle || {};
+  window.__starsProfileBundle.stars = window.__starsProfileBundle.stars || {};
+  window.__starsProfileBundle.stars.catalog = normalized;
+
+  if (document.getElementById('redeemItemsGrid')) {
+    refreshRedeemCategoryOptions_?.();
+    renderRedeemGrid();
+  }
+}
+
+function scheduleRedeemCatalogSilentRefresh_(serverList) {
+  const gate = window.__redeemCatalogSync;
+  gate.pendingList = serverList;
+
+  if (gate.timer) return;
+  gate.timer = setTimeout(() => {
+    gate.timer = null;
+    const list = gate.pendingList;
+    gate.pendingList = null;
+
+    setRedeemCatalogFromServer_(list);
+  }, 80); // coalesce bursts
+}
+
+function notifyCatalogChanged_(serverList) {
+  try {
+    window.dispatchEvent(new CustomEvent('stars:catalogChanged', {
+      detail: { list: serverList }
+    }));
+  } catch (e) {
+    scheduleRedeemCatalogSilentRefresh_(serverList);
+  }
+}
+
+function wireRedeemCatalogAutoRefreshOnce() {
+  const gate = window.__redeemCatalogSync;
+  if (gate.wired) return;
+  gate.wired = true;
+
+  window.addEventListener('stars:catalogChanged', (ev) => {
+    const list = ev && ev.detail && ev.detail.list;
+    if (!Array.isArray(list)) return;
+
+    scheduleRedeemCatalogSilentRefresh_(list);
+  });
+}
+
+function refreshRedeemCategoryOptions_() {
+  const sel = document.getElementById('redeemCategoryFilter');
+  if (!sel) return;
+  const current = String(sel.value || 'all').toLowerCase();
+  const items = Array.isArray(window.__redeemCatalog) ? window.__redeemCatalog : [];
+  const enabledItems = items.filter(it => (it.enabled !== false) && (it.active !== false));
+  const cats = Array.from(new Set(
+    enabledItems.map(i => String(i.category || '').trim()).filter(Boolean)
+  )).sort((a, b) => a.localeCompare(b));
+  const options = ['all', ...cats];
+  sel.innerHTML = options.map(v => {
+    const label = (v === 'all') ? 'All Categories' : v;
+    return `<option value="${escapeAttr(v)}">${escapeAttr(label)}</option>`;
+  }).join('');
+
+  const found = options.find(v => String(v).toLowerCase() === current);
+  sel.value = found ? found : 'all';
+}
+
+function fillAdminCatalogFormFromItem_(raw) {
+  const it = normalizeAdminCatalogItem(raw || {});
+  const codeEl  = document.getElementById('catalogCodeInput');
+  const nameEl  = document.getElementById('catalogNameInput');
+  const costEl  = document.getElementById('catalogCostInput');
+  const stockEl = document.getElementById('catalogStockInput');
+  const catEl   = document.getElementById('catalogCategoryInput');
+  const descEl  = document.getElementById('catalogDescriptionInput');
+  const imgEl   = document.getElementById('catalogImageUrlInput');
+
+  if (codeEl)  codeEl.value  = it.code || '';
+  if (nameEl)  nameEl.value  = it.label || '';
+  if (costEl)  costEl.value  = String(Number(it.cost || 0));
+  if (stockEl) stockEl.value = String(Number(it.stock || 0));
+
+  if (catEl)  catEl.value  = it.category || '';
+  if (descEl) descEl.value = it.description || '';
+  if (imgEl)  imgEl.value  = it.imageUrl || '';
+
+  if (typeof wireAdminCatalogFormPreview === 'function') {
+    setTimeout(() => wireAdminCatalogFormPreview(), 0);
+  }
+}
+
+function extractApprovalsPageInfo_(res) {
+  const data = (res && res.data) || {};
+  const meta = (res && res.meta) || {};
+
+  const items =
+    Array.isArray(data.items) ? data.items :
+    Array.isArray(data.rows)  ? data.rows  :
+    Array.isArray(data.data)  ? data.data  :
+    [];
+
+  const total =
+    Number(meta.total ?? meta.count ?? data.total ?? data.count ??
+      (meta.pagination && meta.pagination.total) ??
+      (data.pagination && data.pagination.total) ??
+      NaN);
+
+  const page =
+    Number(meta.page ?? data.page ?? (meta.pagination && meta.pagination.page) ?? NaN);
+
+  const pageSize =
+    Number(meta.pageSize ?? meta.limit ?? data.pageSize ?? data.limit ??
+      (meta.pagination && meta.pagination.pageSize) ??
+      NaN);
+
+  return {
+    items,
+    total: Number.isFinite(total) ? total : items.length, // fallback only if backend doesn't provide
+    page: Number.isFinite(page) ? page : (window.__adminApprovalsPage || 1),
+    pageSize: Number.isFinite(pageSize) ? pageSize : (window.__ADMIN_APPROVALS_PAGE_SIZE || 10),
+  };
+}
+
+function buildPageRange_(page, maxPage) {
+  const span = 2;
+  const pages = [];
+  const start = Math.max(1, page - span);
+  const end   = Math.min(maxPage, page + span);
+
+  if (start > 1) {
+    pages.push(1);
+    if (start > 2) pages.push('…');
+  }
+
+  for (let p = start; p <= end; p++) pages.push(p);
+
+  if (end < maxPage) {
+    if (end < maxPage - 1) pages.push('…');
+    pages.push(maxPage);
+  }
+  return pages;
+}
+
+function renderAdminApprovalsPager_(pageInfo, visibleCount) {
+  const showingEl = document.getElementById('adminApprovalsShowingText');
+  const pagEl     = document.getElementById('adminApprovalsPagination');
+  const totalEl   = document.getElementById('adminApprovalsTotalCount');
+
+  if (!showingEl || !pagEl) return;
+
+  const total    = Number(pageInfo.total || 0);
+  const pageSize = Number(pageInfo.pageSize || 10);
+  const page     = Number(pageInfo.page || 1);
+
+  const maxPage  = Math.max(1, Math.ceil(total / pageSize));
+
+  if (!total) {
+    showingEl.textContent = 'Showing 0-0 of 0';
+  } else if (!visibleCount) {
+    showingEl.textContent = `Showing 0-0 of ${total}`;
+  } else {
+    const startIdx = (page - 1) * pageSize + 1;
+    const endIdx   = Math.min((page - 1) * pageSize + visibleCount, total);
+    showingEl.textContent = `Showing ${startIdx}-${endIdx} of ${total}`;
+  }
+
+  if (totalEl) totalEl.textContent = `${total} total`;
+
+  pagEl.innerHTML = '';
+  if (maxPage <= 1) return;
+
+  const makeBtn = (label, targetPage, disabled, active) => {
+    const b = document.createElement('button');
+    b.className = 'page-btn' + (active ? ' active' : '');
+    b.type = 'button';
+    b.textContent = label;
+
+    if (disabled) {
+      b.disabled = true;
+      return b;
+    }
+
+    b.addEventListener('click', () => loadAdminApprovals(targetPage));
+    return b;
+  };
+
+  pagEl.appendChild(makeBtn('«', 1, page === 1, false));
+  pagEl.appendChild(makeBtn('‹', Math.max(1, page - 1), page === 1, false));
+
+  const range = buildPageRange_(page, maxPage);
+  range.forEach(p => {
+    if (p === '…') {
+      const span = document.createElement('span');
+      span.className = 'page-ellipsis';
+      span.textContent = '…';
+      pagEl.appendChild(span);
+      return;
+    }
+    pagEl.appendChild(makeBtn(String(p), p, false, p === page));
+  });
+
+  pagEl.appendChild(makeBtn('›', Math.min(maxPage, page + 1), page === maxPage, false));
+  pagEl.appendChild(makeBtn('»', maxPage, page === maxPage, false));
+}
+
+function appConfirm(message, options = {}) {
+  return new Promise((resolve) => {
+    const modalEl   = document.getElementById('confirmModal');
+    const titleEl   = document.getElementById('confirmModalLabel');
+    const msgEl     = document.getElementById('confirmModalMessage');
+    const metaEl    = document.getElementById('confirmModalMeta');
+    const okBtn     = document.getElementById('confirmModalOkBtn');
+    const cancelBtn = modalEl
+      ? modalEl.querySelector('.btn-confirm-cancel')
+      : null;
+
+    if (!modalEl || !titleEl || !msgEl || !okBtn || !window.bootstrap || !bootstrap.Modal) {
+      const ok = window.confirm(message || 'Are you sure?');
+      return resolve(ok);
+    }
+
+    const bsModal = bootstrap.Modal.getOrCreateInstance(modalEl);
+    const originalOkText = okBtn.textContent;
+
+    titleEl.textContent   = options.title || 'Please confirm';
+    msgEl.textContent     = message || 'Are you sure?';
+    okBtn.textContent     = options.okText || 'Yes, continue';
+    modalEl.classList.toggle('confirm-danger', !!options.danger);
+    if (metaEl) {
+      const metaText = options.meta || '';
+      metaEl.textContent = metaText;
+      metaEl.style.display = metaText ? '' : 'none';
+    }
+
+    const handleOk = () => {
+      cleanup();
+      bsModal.hide();
+      resolve(true);
+    };
+    const handleCancel = () => {
+      cleanup();
+      bsModal.hide();
+      resolve(false);
+    };
+    const handleHidden = () => {
+      cleanup();
+      resolve(false);
+    };
+
+    function cleanup() {
+      okBtn.removeEventListener('click', handleOk);
+      if (cancelBtn) cancelBtn.removeEventListener('click', handleCancel);
+      modalEl.removeEventListener('hidden.bs.modal', handleHidden);
+      okBtn.textContent = originalOkText || 'Yes, continue';
+      modalEl.classList.remove('confirm-danger');
+    }
+
+    okBtn.addEventListener('click', handleOk);
+    if (cancelBtn) cancelBtn.addEventListener('click', handleCancel);
+    modalEl.addEventListener('hidden.bs.modal', handleHidden, { once: true });
+
+    bsModal.show();
+  });
+}
+
+
+function fmtDateShort(v) {
+  if (!v) return '—';
+  const d = v instanceof Date ? v : new Date(v);
+  if (isNaN(+d)) return String(v);
+  return d.toLocaleDateString('en-US', {
+    month: 'short',
+    day: 'numeric',
+    year: 'numeric'
+  });
+}
+
+function statusBadgeClass(status) {
+  const s = String(status || '').trim().toLowerCase();
+  if (!s || s === 'pending' || s === 'submitted') return 'pending-badge';
+  if (s === 'approved')   return 'approved-badge';
+  if (s === 'rejected')   return 'rejected-badge';
+  if (s === 'cancelled' || s === 'canceled') return 'cancelled-badge';
+  return '';
+}
+
+async function initAdminCatalog(bundle) {
+  const who = (bundle && bundle.whoami) || {};
+  const isAdmin = !!(who.isAdmin || who.isSuper);
+
+  const section = document.getElementById('admin-catalog');
+  if (!section) return;
+
+  if (!isAdmin) {
+    section.style.display = 'none';
+    return;
+  }
+
+  section.style.display = '';     
+  wireAdminCatalogEventsOnce();  
+  await refreshAdminCatalog();
+}
+
+async function loadProfileCoverImage() {
+  try {
+    const res = await gas('api_getProfileCoverImage');
+    if (res && res.ok && res.imageUrl) {
+      applyUserCardBackground(res.imageUrl);
+    }
+  } catch (err) {
+    console.error('[loadProfileCoverImage] failed:', err);
+  }
+}
+
+
+function getCatalogFromBundle(bundle) {
+  if (!bundle || typeof bundle !== 'object') return [];
+  const stars = bundle.stars || {};
+  if (Array.isArray(stars.catalog)) return stars.catalog;
+  if (stars.catalog && Array.isArray(stars.catalog.items)) return stars.catalog.items;
+  if (Array.isArray(bundle.catalog)) return bundle.catalog;
+  if (bundle.catalog && Array.isArray(bundle.catalog.items)) return bundle.catalog.items;
+  return [];
+}
+
+function normalizeAdminCatalogItem(raw) {
+  if (!raw) raw = {};
+
+  const code =
+    (raw.code || raw.Code || raw.id || raw.ID || '').toString().trim();
+
+  const label =
+    raw.label || raw.Label ||
+    raw.name  || raw.Name  ||
+    code;
+
+  const cost = Number(
+    raw.cost   ?? raw.Cost ??
+    raw.price  ?? raw.Price ??
+    raw.stars  ?? raw.Stars ??
+    raw['Cost'] ?? raw['Stars'] ??
+    0
+  ) || 0;
+
+  const stock    = Number(raw.stock ?? raw.Stock ?? raw['Stock'] ?? 0) || 0;
+  const redeemed = Number(
+    raw.redeemed ?? raw.Redeemed ?? raw['Redeemed'] ??
+    raw.redeemCount ?? raw.RedeemCount ?? raw['Redeem Count'] ??
+    raw.redeemedCount ?? raw.RedeemedCount ??
+    raw.redemptionCount ?? raw.RedemptionCount ??
+    raw.claimed ?? raw.Claimed ??
+    raw.used ?? raw.Used ??
+    raw.totalRedeemed ?? raw.TotalRedeemed ??
+    0
+  ) || 0;
+
+
+  const enabledRaw =
+    raw.enabled ?? raw.Enabled ??
+    raw.active  ?? raw.Active ??
+    raw['Enabled'] ?? raw['Active'];
+
+  const enabled = (typeof enabledRaw === 'boolean')
+    ? enabledRaw
+    : !['false', 'no', '0', 'disabled'].includes(
+        String(enabledRaw ?? 'true').toLowerCase()
+      );
+
+  const category =
+    raw.category ?? raw.Category ?? raw.CATEGORY ??
+    raw['Category'] ?? raw['CATEGORY'] ??
+    '';
+
+  const imageUrl =
+    raw.imageUrl ?? raw.imageURL ??
+    raw.ImageURL ?? raw.ImageUrl ?? raw.Imageurl ??
+    raw['Image URL'] ?? raw['Image Url'] ?? raw['IMAGE URL'] ??
+    raw.icon     ?? raw.Icon ??
+    raw.image    ?? raw.Image ??
+    '';
+
+  const description =
+    raw.description ?? raw.Description ?? raw.DESCRIPTION ??
+    raw['Description'] ?? raw['DESCRIPTION'] ??
+    raw.desc        ?? raw.Desc ??
+    '';
+
+  return { code, label, cost, stock, redeemed, enabled, category, imageUrl, description };
+}
+
+function setAdminCatalogStateFromServer(serverList) {
+  const list = Array.isArray(serverList) ? serverList : [];
+  const normalized = list.map(normalizeAdminCatalogItem);
+  window.__adminCatalogItems = mergeCatalogFields_(normalized, window.__adminCatalogItems);
+  renderAdminCatalogGrid();
+}
+
+function renderAdminCatalogGrid() {
+  const grid = document.getElementById('adminCatalogGrid');
+  const tmpl = document.getElementById('tmplAdminCatalogItem');
+  if (!grid || !tmpl) return;
+
+  grid.innerHTML = '';
+
+  const items = window.__adminCatalogItems || [];
+  if (!items.length) {
+    return;
+  }
+
+  items.forEach(item => {
+    const node = tmpl.content.firstElementChild.cloneNode(true);
+    node.dataset.itemId = item.code;
+    const stockLabel = node.querySelector('.catalog-stock-label');
+    if (stockLabel) {
+      stockLabel.classList.remove('in-stock', 'out-of-stock', 'disabled');
+      let text = '';
+
+      if (!item.enabled) {
+        text = 'Disabled';
+        stockLabel.classList.add('disabled');
+      } else if (item.stock <= 0) {
+        text = 'Out of stock';
+        stockLabel.classList.add('out-of-stock');
+      } else {
+        text = `${item.stock} in stock`;
+        stockLabel.classList.add('in-stock');
+      }
+
+      stockLabel.textContent = text;
+    }
+
+    const nameEl = node.querySelector('.catalog-item-name');
+    if (nameEl) nameEl.textContent = item.label;
+
+    const priceEl = node.querySelector('.catalog-item-price-value');
+    if (priceEl) priceEl.textContent = item.cost;
+
+    const stockValEl = node.querySelector('.catalog-item-stock-value');
+    if (stockValEl) stockValEl.textContent = item.stock;
+
+    const redeemedEl = node.querySelector('.catalog-item-redeemed-value');
+    if (redeemedEl) redeemedEl.textContent = Number(item.redeemed || 0).toLocaleString('en-US');
+
+    const toggleBtn = node.querySelector('.toggle-btn');
+    if (toggleBtn) {
+      toggleBtn.dataset.code = item.code;
+      toggleBtn.dataset.action = 'toggle';           
+      const icon = toggleBtn.querySelector('i');
+      if (icon) {
+        icon.classList.remove('fa-toggle-on', 'fa-toggle-off');
+        icon.classList.add(item.enabled ? 'fa-toggle-on' : 'fa-toggle-off');
+      }
+      if (!item.enabled) {
+        node.classList.add('catalog-disabled');
+      }
+    }
+
+    // Edit / Delete buttons
+    const editBtn = node.querySelector('.catalog-edit-btn');
+    if (editBtn) {
+      editBtn.dataset.code = item.code;
+      editBtn.dataset.action = 'edit';
+    }
+
+    const deleteBtn = node.querySelector('.delete-btn');
+    if (deleteBtn) {
+      deleteBtn.dataset.code = item.code;
+      deleteBtn.dataset.action = 'delete';
+    }
+    grid.appendChild(node);
+  });
+}
+
+async function refreshAdminCatalog(opts = {}) {
+  const overlay = (opts.overlay !== false); // default true
+  const toast   = (opts.toast   !== false); // default true
+  const force   = !!opts.force;
+
+  const section = document.getElementById('admin-catalog');
+  if (!force && section && !isVisible_(section)) return;
+
+  if (overlay) showOverlay(true);
+  try {
+    const list = await gas('starsCatalogList');
+    setAdminCatalogStateFromServer(list);
+    adminMarkFetched_('catalog');
+    return list;
+  } catch (err) {
+    console.error('[refreshAdminCatalog]', err);
+    if (toast) safeToast('Failed to load catalog: ' + err.message, 'danger');
+    throw err;
+  } finally {
+    if (overlay) showOverlay(false);
+  }
+}
+
+async function handleAdminCatalogToggle(code) {
+  const current = (window.__adminCatalogItems || []).find(
+    i => i.code === code || i.id === code
+  );
+  if (!current) return;
+
+  const item = normalizeAdminCatalogItem(current);
+  const newEnabled = !item.enabled;
+
+  try {
+    showOverlay(true);
+
+    const list = await gas('starsCatalogSetEnabled', {
+      code: item.code,
+      enabled: newEnabled
+    });
+
+    setAdminCatalogStateFromServer(list);
+    notifyCatalogChanged_(list);
+
+    safeToast(`Item "${item.label}" ${newEnabled ? 'enabled' : 'disabled'}.`, 'success');
+  } catch (err) {
+    console.error('[handleAdminCatalogToggle]', err);
+    safeToast('Failed to update item: ' + err.message, 'danger');
+  } finally {
+    showOverlay(false);
+  }
+}
+
+
+async function handleAdminCatalogDelete(code) {
+  const current = (window.__adminCatalogItems || []).find(
+    i => i.code === code || i.id === code
+  );
+  const item = normalizeAdminCatalogItem(current || { code });
+
+  const ok = await appConfirm(
+    `Delete catalog item "${item.label || item.code}"? This cannot be undone.`,
+    { title: 'Delete Catalog Item' }
+  );
+  if (!ok) return;
+
+  try {
+    showOverlay(true);
+    await gas('starsCatalogDelete', { code: item.code });
+
+    const list = await refreshAdminCatalog(); 
+    if (list) notifyCatalogChanged_(list);
+
+    safeToast('Catalog item deleted.', 'success');
+  } catch (err) {
+    console.error('[handleAdminCatalogDelete]', err);
+    safeToast('Failed to delete item: ' + err.message, 'danger');
+  } finally {
+    showOverlay(false);
+  }
+}
+
+function getAdminCatalogModal() {
+  if (!window.__adminCatalogModalInstance) {
+    const el = document.getElementById('adminCatalogItemModal');
+    if (!el || !window.bootstrap || !bootstrap.Modal) return null;
+    window.__adminCatalogModalInstance = bootstrap.Modal.getOrCreateInstance(el);
+  }
+  return window.__adminCatalogModalInstance;
+}
+
+function wireAdminCatalogEventsOnce() {
+  if (window.__adminCatalogWired) return;
+  window.__adminCatalogWired = true;
+
+  const addBtn = document.getElementById('adminAddCatalogItemBtn');
+  if (addBtn) {
+    addBtn.addEventListener('click', () => openAdminCatalogModal('add', null));
+  }
+
+  const saveBtn = document.getElementById('catalogSaveBtn');
+  if (saveBtn && !saveBtn.__wired) {
+    saveBtn.__wired = true;
+    saveBtn.addEventListener('click', () => saveAdminCatalogForm());
+  }
+
+  wireAdminCatalogFormPreview();
+
+  const grid = document.getElementById('adminCatalogGrid');
+  if (grid && !grid.__adminCatalogEditWired) {
+    grid.__adminCatalogEditWired = true;
+
+    grid.addEventListener('click', async (evt) => {
+      const btn = evt.target.closest('[data-action]');
+      if (!btn) return;
+
+      const action = btn.dataset.action;
+      const code = btn.dataset.code || btn.closest('[data-item-id]')?.dataset.itemId;
+      if (!code) return;
+
+      if (action === 'edit') {
+        openAdminCatalogModal('edit', findAdminCatalogItemByCode(code));
+      } else if (action === 'toggle') {
+        await handleAdminCatalogToggle(code);
+      } else if (action === 'delete') {
+        await handleAdminCatalogDelete(code);
+      }
+    });
+  }
+}
+
+function bindRedeemTab(bundle) {
+  const catalogRaw = getCatalogFromBundle(bundle);
+
+  const normalized = Array.isArray(catalogRaw)
+    ? catalogRaw.map(normalizeAdminCatalogItem)
+    : [];
+
+  window.__redeemCatalog = mergeCatalogFields_(normalized, window.__redeemCatalog);
+
+  window.__starsProfileBundle = window.__starsProfileBundle || bundle || {};
+  window.__starsProfileBundle.stars = window.__starsProfileBundle.stars || {};
+  window.__starsProfileBundle.stars.catalog = window.__redeemCatalog;
+
+  const balance = bundle.balance || {};
+  const available = Number(
+    balance.available ||
+    balance.starsAvailable ||
+    balance.StarsAvailable ||
+    0
+  );
+
+  window.__redeemAvailableStars = available;
+
+  const starsEl = document.getElementById('redeemUserStars');
+  if (starsEl) starsEl.textContent = available.toLocaleString('en-US');
+
+  refreshRedeemCategoryOptions_?.();
+  renderRedeemGrid();
+  wireRedeemCatalogAutoRefreshOnce();
+}
+
+function renderRedeemGrid() {
+  const grid  = document.getElementById('redeemItemsGrid');
+  const empty = document.getElementById('redeemEmptyState');
+  if (!grid) return;
+
+  const availableStars = Number(window.__redeemAvailableStars || 0);
+
+  const items = Array.isArray(window.__redeemCatalog) ? window.__redeemCatalog : [];
+
+  const catSel    = document.getElementById('redeemCategoryFilter');
+  const sortSel   = document.getElementById('redeemSortFilter');
+  const searchInp = document.getElementById('redeemSearchInput');
+
+  const cat   = catSel ? String(catSel.value || 'all').toLowerCase() : 'all';
+  const sort  = sortSel ? String(sortSel.value || 'popular') : 'popular';
+  const query = searchInp ? String(searchInp.value || '').trim().toLowerCase() : '';
+
+  let filtered = items.filter(it => {
+    const enabled = (it.enabled !== false) && (it.active !== false);
+    if (!enabled) return false; 
+
+    if (cat !== 'all') {
+      const c = String(it.category || '').toLowerCase();
+      if (c !== cat) return false;
+    }
+
+    if (query) {
+      const hay = [it.label, it.description, it.code, it.category]
+        .map(v => String(v || '').toLowerCase())
+        .join(' ');
+      if (!hay.includes(query)) return false;
+    }
+
+    return true;
+  });
+
+  switch (sort) {
+    case 'low-high':
+      filtered.sort((a, b) => Number(a.cost || 0) - Number(b.cost || 0));
+      break;
+    case 'high-low':
+      filtered.sort((a, b) => Number(b.cost || 0) - Number(a.cost || 0));
+      break;
+    case 'newest':
+      break;
+    case 'popular':
+    default:
+      filtered.sort((a, b) => Number(b.redeemed || 0) - Number(a.redeemed || 0));
+      break;
+  }
+
+  grid.innerHTML = '';
+
+  if (!filtered.length) {
+    if (empty) empty.style.display = '';
+    return;
+  }
+  if (empty) empty.style.display = 'none';
+
+  filtered.forEach(item => {
+    const stock    = Number(item.stock || 0);
+    const redeemed = Number(item.redeemed || 0);
+    const category = item.category || 'General';
+    const img = safeHttpImageUrl_(item.imageUrl) || window.__REDEEM_FALLBACK_IMG;
+    const cost     = Number(item.cost || 0);
+
+    let stockClass = 'stock-info';
+    if (stock === 0) {
+      stockClass += ' out';
+    } else if (stock > 0 && stock <= 10) {
+      stockClass += ' low';
+    }
+
+    // Badge (Popular / Out of stock)
+    let badgeHtml = '';
+    if (stock === 0) {
+      badgeHtml = `
+        <div class="redeem-card-badge new">
+          <i class="fa-solid fa-circle-exclamation"></i>
+          Out of Stock
+        </div>
+      `;
+    } else if (redeemed >= 20) {
+      badgeHtml = `
+        <div class="redeem-card-badge featured">
+          <i class="fa-solid fa-fire"></i>
+          Popular
+        </div>
+      `;
+    }
+
+    const enabled =
+      (item.enabled !== false) && (item.active !== false); // optional safety
+
+    const insufficient = cost > availableStars;
+
+    const isDisabled = (!enabled) || (stock === 0) || insufficient;
+
+    const disabledAttr  = isDisabled ? 'disabled' : '';
+    const disabledClass =
+      (stock === 0 ? ' disabled' : '') +
+      (insufficient ? ' insufficient' : '') +
+      (!enabled ? ' disabled' : '');
+
+    const btnLabel =
+      !enabled ? 'Disabled' :
+      stock === 0 ? 'Unavailable' :
+      insufficient ? 'Not enough stars' :
+      'Redeem Now';
+
+    const btnTitle =
+      insufficient
+        ? `Need ${(cost - availableStars)} more ★ to redeem`
+        : '';
+
+    const card = document.createElement('div');
+    card.className = 'redeem-card';
+
+    card.innerHTML = `
+      ${badgeHtml}
+      <div class="redeem-card-image">
+        <img src="${img}" alt="${escapeAttr(item.label || '')}">
+        <div class="redeem-card-overlay">
+        </div>
+      </div>
+
+      <div class="redeem-card-content">
+        <div class="redeem-card-category">${escapeAttr(category)}</div>
+        <h3 class="redeem-card-title">${escapeAttr(item.label || '')}</h3>
+        <p class="redeem-card-description">${escapeAttr(item.description || '')}</p>
+
+        <div class="redeem-card-meta">
+          <div class="${stockClass}">
+            <i class="fa-solid fa-box"></i>
+            <span>${stock > 0 ? stock + ' available' : 'Out of stock'}</span>
+          </div>
+          <div class="redeem-count">
+            <i class="fa-solid fa-users"></i>
+            <span>${Number(redeemed || 0).toLocaleString('en-US')} redeemed</span>
+          </div>
+        </div>
+
+        <div class="redeem-card-footer">
+          <div class="redeem-price">
+            <i class="fa-solid fa-star"></i>
+            <span class="price-value">${cost}</span>
+            <span class="price-label">Stars</span>
+          </div>
+          <button class="redeem-btn${disabledClass}"
+                  data-item-code="${escapeAttr(item.code)}"
+                  data-price="${escapeAttr(String(cost))}"
+                  title="${escapeAttr(btnTitle)}"
+                  ${disabledAttr}>
+            <i class="fa-solid fa-shopping-cart"></i>
+            ${btnLabel}
+          </button>
+        </div>
+      </div>
+    `
+    const imgEl = card.querySelector('.redeem-card-image img');
+    if (imgEl && !imgEl.__wiredFallback) {
+      imgEl.__wiredFallback = true;
+      imgEl.addEventListener('error', () => {
+        imgEl.src = window.__REDEEM_FALLBACK_IMG;
+      }, { once: true });
+    };
+
+    grid.appendChild(card);
+  });
+  wireRedeemCardActionsOnce();
+}
+
+function applyRedeemOptimistic_(catalogCode, qty, costEach) {
+  const code = String(catalogCode || '').toUpperCase();
+  const q = Math.max(1, Number(qty || 1));
+  const cost = Math.max(0, Number(costEach || 0));
+
+  // Update redeem catalog list
+  const list = Array.isArray(window.__redeemCatalog) ? window.__redeemCatalog : [];
+  const it = list.find(x => String(x.code || x.id || '').toUpperCase() === code);
+  if (it) {
+    it.redeemed = Number(it.redeemed || 0) + q;
+    if (Number.isFinite(Number(it.stock))) {
+      it.stock = Math.max(0, Number(it.stock || 0) - q);
+    }
+  }
+
+  // Update bundle balance immediately (so filters/disable states update)
+  const bundle = window.__starsProfileBundle || (window.__starsProfileBundle = {});
+  bundle.balance = bundle.balance || {};
+  const before = Number(bundle.balance.available || 0);
+  const delta = cost * q;
+  if (delta > 0 && Number.isFinite(before)) {
+    bundle.balance.available = Math.max(0, before - delta);
+  }
+
+  // Keep redeem tab cached value in sync
+  window.__redeemAvailableStars = Number(bundle.balance.available || window.__redeemAvailableStars || 0);
+
+  // Re-render relevant UI bits (safe even if elements missing)
+  try {
+    const starsEl = document.getElementById('redeemUserStars');
+    if (starsEl) starsEl.textContent = Number(window.__redeemAvailableStars || 0).toLocaleString('en-US');
+  } catch (e) {}
+
+  try { bindProfileSummary(bundle); } catch (e) {}
+  try { renderRedeemGrid(); } catch (e) {}
+
+  // If admin catalog is currently present, update it too (optional)
+  const adminList = Array.isArray(window.__adminCatalogItems) ? window.__adminCatalogItems : [];
+  const adminIt = adminList.find(x => String(x.code || x.id || '').toUpperCase() === code);
+  if (adminIt) {
+    adminIt.redeemed = Number(adminIt.redeemed || 0) + q;
+    if (Number.isFinite(Number(adminIt.stock))) {
+      adminIt.stock = Math.max(0, Number(adminIt.stock || 0) - q);
+    }
+    try { renderAdminCatalogGrid(); } catch (e) {}
+  }
+}
+
+function escapeAttr(str) {
+  return String(str || '').replace(/[&"<>]/g, s => ({
+    '&': '&amp;',
+    '"': '&quot;',
+    '<': '&lt;',
+    '>': '&gt;'
+  }[s] || s));
+}
+
+function wireRedeemCardActionsOnce() {
+  const grid = document.getElementById('redeemItemsGrid');
+  if (!grid || grid.__wiredRedeemDelegation) return;
+  grid.__wiredRedeemDelegation = true;
+
+  grid.addEventListener('click', async (evt) => {
+    const btn = evt.target.closest('button');
+    if (!btn || !grid.contains(btn)) return;
+
+    // Redeem
+    if (btn.classList.contains('redeem-btn')) {
+      if (btn.disabled) return;
+
+      const code  = btn.dataset.itemCode;
+      const price = Number(btn.dataset.price || 0);
+      if (!code) return;
+
+      const bundle  = window.__starsProfileBundle || {};
+      const balance = bundle.balance || {};
+      const available = Number(
+        balance.available || balance.starsAvailable || balance.StarsAvailable || 0
+      );
+
+      if (price > available) {
+        safeToast(`You only have ${available}★ but this reward needs ${price}★.`, 'warning');
+        return;
+      }
+
+      const item  = (window.__redeemCatalog || []).find(i => i.code === code);
+      const label = (item && item.label) || code;
+
+      const ok = await appConfirm(`Redeem "${label}" for ${price}★?`, { title: 'Confirm Redemption' });
+      if (!ok) return;
+
+      btn.disabled = true;
+
+      try {
+        showOverlay(true);
+
+        const res = await gas('starsRedeemItem', {
+          activityCode: 'REDEEM',
+          catalogCode:  code,
+          qty:          1
+        });
+
+        if (!res || res.ok === false) {
+          throw new Error((res && res.error && res.error.message) || 'Redeem failed');
+        }
+        const used = (typeof res.amount === 'number') ? res.amount : price;
+        applyRedeemOptimistic_(code, 1, used);
+        toastTokenPendingApproval_(label, used, res);
+        await initDashboardProfile({ force: true });
+      } catch (err) {
+        console.error('[redeem]', err);
+        safeToast(err.message || 'Failed to redeem item', 'danger');
+      } finally {
+        btn.disabled = false;
+        showOverlay(false);
+      }
+      return;
+    }
+  });
+}
+</script>

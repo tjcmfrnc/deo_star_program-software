@@ -1,0 +1,425 @@
+<script>
+async function addAdmin(email, isSuper) {
+  showOverlay(true);
+  try {
+    const payload = { email, isSuper };
+    const res = await gas('api_addAdmin_secure', payload);
+
+    if (!res || !res.ok) {
+      const msg = res && res.error && res.error.message ? res.error.message : 'Unknown error';
+      safeToast('' + msg, 'danger');
+      return;
+    }
+
+    // res.data has { admins, superAdmins }
+    renderAdminList(res.data);
+    safeToast('Admin list updated', 'success');
+  } catch (err) {
+    safeToast('' + err.message, 'danger');
+  } finally {
+    showOverlay(false);
+  }
+}
+
+async function initAdminPanel(opts = {}) {
+  const s = window.__adminPanelState;
+  const force = !!opts.force;
+
+  // De-dupe concurrent calls
+  if (!force && s.initPromise) return s.initPromise;
+
+  const hasCached =
+    (Array.isArray(window.__adminDirectoryRows) && window.__adminDirectoryRows.length) ||
+    (Array.isArray(window.__adminRequestsRows)  && window.__adminRequestsRows.length)  ||
+    (Array.isArray(window.__adminCatalogItems)  && window.__adminCatalogItems.length)  ||
+    (Array.isArray(window.__adminAnnouncements) && window.__adminAnnouncements.length) ||
+    (Array.isArray(window.__adminCalendarItems) && window.__adminCalendarItems.length) ||
+    (Array.isArray(window.__adminGroupsBundle?.groups) && window.__adminGroupsBundle.groups.length) ||
+    (Array.isArray(window.__adminGroupsBundle?.members) && window.__adminGroupsBundle.members.length) ||
+    (Array.isArray(window.__adminApprovalsLastItems) && window.__adminApprovalsLastItems.length);
+
+  // If we have cached data: render immediately, then silent refresh.
+  if (s.loaded && hasCached && !force) {
+    // Instant render from cache (no overlay)
+    try { applyAdminDirectoryFilters(); } catch (e) {}
+    try { renderAdminRequestsTable(); } catch (e) {}
+    try { renderAdminCatalogGrid(); } catch (e) {}
+    try { renderAdminAnnouncements(); } catch (e) {}
+    try { renderAdminCalendar(); } catch (e) {}
+    try { renderAdminGroups_(); } catch (e) {}
+    try { renderAdminGroupMembers_(); } catch (e) {}
+    try {
+      if (window.__adminApprovalsLastItems) renderAdminApprovals(window.__adminApprovalsLastItems);
+    } catch (e) {}
+
+    // Ensure wiring exists
+    try { wireAdminDirectoryEventsOnce(); } catch (e) {}
+    try { wireAdminDirectoryFormEventsOnce(); } catch (e) {}
+    try { wireAdminRequestsEventsOnce(); } catch (e) {}
+    try { wireAdminCatalogEventsOnce(); } catch (e) {}
+    try { wireAdminAnnouncementEventsOnce(); } catch (e) {}
+    try { wireAdminCalendarEventsOnce(); } catch (e) {}
+    try { wireAdminGroupsEventsOnce_(); } catch (e) {}
+
+    // Silent hydrate in background
+    setTimeout(() => hydrateAdminPanelSilent_({ force: false }), 0);
+    return;
+  }
+
+  // First load OR forced refresh:
+  const shouldOverlay = !s.loaded; // only show overlay the first time Admin is opened
+
+  const run = (async () => {
+    if (shouldOverlay) showOverlay(true);
+
+    try {
+      // Wire once (safe)
+      wireAdminDirectoryEventsOnce();
+      wireAdminDirectoryFormEventsOnce();
+      wireAdminRequestsEventsOnce();
+      wireAdminCatalogEventsOnce();
+      wireAdminAnnouncementEventsOnce();
+      wireAdminCalendarEventsOnce();
+      wireAdminGroupsEventsOnce_();
+
+      // Load all admin datasets (no nested overlay; we control overlay here)
+      const [directoryRaw, allRequestsRaw, announcementsRaw, calendarRaw, groupsRaw] = await Promise.all([
+        gas('starsAdminsList'),
+        gas('listAllRequests_raw'),
+        gas('starsAnnouncementsAdminList'),
+        gas('starsCalendarAdminList'),
+        gas('starsGroupsAdminBundle')
+      ]);
+
+      window.__adminDirectoryRows = Array.isArray(directoryRaw) ? directoryRaw : [];
+      applyAdminDirectoryFilters();
+      adminMarkFetched_('directory');
+
+      setAdminRequestsData(allRequestsRaw);
+      adminMarkFetched_('requests');
+
+      window.__adminAnnouncements = Array.isArray(announcementsRaw) ? announcementsRaw : [];
+      renderAdminAnnouncements();
+      adminMarkFetched_('announcements');
+
+      window.__adminCalendarItems = Array.isArray(calendarRaw) ? calendarRaw : [];
+      renderAdminCalendar();
+      adminMarkFetched_('calendar');
+
+      setAdminGroupsBundle_(groupsRaw);
+
+      // Approvals + Catalog
+      await Promise.allSettled([
+        loadAdminApprovals(1, { overlay: false, toast: true, force: true }),
+        refreshAdminCatalog({ overlay: false, toast: true, force: true })
+      ]);
+
+      s.loaded = true;
+
+    } catch (err) {
+      console.error('Admin load failed:', err);
+      safeToast('Admin load failed: ' + err.message, 'danger');
+      throw err;
+    } finally {
+      if (shouldOverlay) showOverlay(false);
+    }
+
+    setTimeout(() => hydrateAdminPanelSilent_({ force: false }), 0);
+  })();
+
+  if (!force) s.initPromise = run;
+
+  try {
+    return await run;
+  } finally {
+    if (!force) s.initPromise = null;
+  }
+}
+
+var tabAdminBtnEl = document.getElementById('tabAdminBtn');
+if (tabAdminBtnEl && !tabAdminBtnEl.__wired) {
+  tabAdminBtnEl.__wired = true;
+  tabAdminBtnEl.addEventListener('click', () => {
+    initAdminPanel({ force: false });
+  });
+}
+
+function initAdminApprovalsFilter(meta) {
+  const statusSel = document.getElementById('adminApprovalsStatusFilter');
+  const typeSel   = document.getElementById('adminApprovalsTypeFilter');
+
+  // ----- STATUS DROPDOWN -----
+  if (statusSel) {
+    const opts = (meta && Array.isArray(meta.statusOptions) && meta.statusOptions.length)
+      ? meta.statusOptions
+      : APPROVAL_STATUS_FILTER_OPTIONS;
+
+    // coerce any backend "ALL" to empty-string it behaves as "no filter"
+    statusSel.innerHTML = opts.map(o => {
+      const rawVal = (o && (o.value ?? o.code ?? o.name)) ?? '';
+      const rawLbl = (o && (o.label ?? o.name ?? o.value)) ?? rawVal;
+
+      const val = normalizeAllFilterValue(rawVal); 
+      return `<option value="${val}">${rawLbl}</option>`;
+    }).join('');
+
+    const currentStatus =
+      (window.ADMIN_APPROVALS_FILTER && window.ADMIN_APPROVALS_FILTER.status) || '';
+    statusSel.value = normalizeAllFilterValue(currentStatus);
+
+    if (!statusSel.__wired) {
+      statusSel.__wired = true;
+      statusSel.onchange = () => {
+        window.ADMIN_APPROVALS_FILTER = window.ADMIN_APPROVALS_FILTER || {};
+        window.ADMIN_APPROVALS_FILTER.status = normalizeAllFilterValue(statusSel.value);
+        loadAdminApprovals(1);
+      };
+    }
+  }
+
+  // ----- TYPE DROPDOWN (All / STARS / REDEEM) -----
+  if (typeSel && !typeSel.__wired) {
+    typeSel.__wired = true;
+
+    const currentType =
+      (window.ADMIN_APPROVALS_FILTER && window.ADMIN_APPROVALS_FILTER.type) || '';
+    typeSel.value = normalizeAllFilterValue(currentType);
+
+    typeSel.onchange = () => {
+      window.ADMIN_APPROVALS_FILTER = window.ADMIN_APPROVALS_FILTER || {};
+      window.ADMIN_APPROVALS_FILTER.type = normalizeAllFilterValue(typeSel.value);
+
+      loadAdminApprovals(1);
+    };
+  }
+  wireAdminApprovalsSearchOnce();
+}
+
+
+
+function normalizeAllFilterValue(v) {
+  const s = String(v ?? '').trim();
+  if (!s) return '';
+
+  const lc = s.toLowerCase();
+  if (lc === 'all' || lc === 'all statuses' || lc === 'all claims') return '';
+
+  return s;
+}
+
+function toEpoch_(v) {
+  if (!v) return 0;
+  try {
+    const d = (v instanceof Date) ? v : new Date(v);
+    const t = +d;
+    return Number.isFinite(t) ? t : 0;
+  } catch (e) {
+    return 0;
+  }
+}
+
+function tokenClaimRowKey_(row) {
+  return [
+    row && (row.id || row.claimId || row.requestId || ''),
+    row && (row.timestamp || row.createdAt || row.date || ''),
+    row && (row.activityCode || row.activityLabel || ''),
+    row && (row.subtype || ''),
+    row && (row.stars ?? row.amount ?? '')
+  ].map(v => String(v || '').trim()).join('|');
+}
+
+function extractAdminRequestsArray(raw) {
+  if (!raw) return [];
+  if (Array.isArray(raw.items)) return raw.items;
+  if (Array.isArray(raw.rows)) return raw.rows;
+  if (Array.isArray(raw.data)) return raw.data;
+  if (Array.isArray(raw.values)) return raw.values;
+  if (Array.isArray(raw)) return raw;
+  return [];
+}
+
+function setAdminRequestsData(raw) {
+  const rows = extractAdminRequestsArray(raw);
+  window.__adminRequestsRows = rows;
+  window.__adminRequestsPage = 1;
+  renderAdminRequestsTable();
+}
+
+function renderAdminRequestsTable() {
+  const rows = Array.isArray(window.__adminRequestsRows)
+    ? window.__adminRequestsRows
+    : [];
+
+  const thead     = document.getElementById('adminRequestsThead');
+  const tbody     = document.getElementById('adminRequestsBody');
+  const totalEl   = document.getElementById('adminRequestsTotalCount');
+  const showingEl = document.getElementById('adminRequestsShowingText');
+  const pagEl     = document.getElementById('adminRequestsPagination');
+  const searchEl  = document.getElementById('adminRequestsSearchInput');
+
+  if (!thead || !tbody || !totalEl || !showingEl || !pagEl) return;
+
+  const search = searchEl
+    ? String(searchEl.value || '').trim().toLowerCase()
+    : '';
+
+  // ---- Filter by search (across all fields) ----
+  let filtered = rows;
+  if (search) {
+    filtered = rows.filter(row => {
+      if (row == null) return false;
+
+      let text = '';
+      if (Array.isArray(row)) {
+        text = row.map(v => String(v || '')).join(' ');
+      } else if (typeof row === 'object') {
+        text = Object.keys(row)
+          .map(k => `${k}: ${row[k]}`)
+          .join(' ');
+      } else {
+        text = String(row);
+      }
+      return text.toLowerCase().includes(search);
+    });
+  }
+
+  const total = filtered.length;
+  totalEl.textContent = total + ' rows';
+
+  // ---- Determine columns dynamically ----
+  let columns = [];
+
+  if (filtered.length) {
+    const first = filtered[0];
+
+    if (Array.isArray(first)) {
+      // If backend returns 2D arrays, use generic column labels
+      const maxLen = filtered.reduce(
+        (max, r) => (Array.isArray(r) ? Math.max(max, r.length) : max),
+        0
+      );
+      columns = [];
+      for (let i = 0; i < maxLen; i++) {
+        columns.push('Col ' + (i + 1));
+      }
+    } else if (typeof first === 'object') {
+      const keysSet = new Set();
+      filtered.forEach(r => {
+        if (r && typeof r === 'object' && !Array.isArray(r)) {
+          Object.keys(r).forEach(k => keysSet.add(k));
+        }
+      });
+      columns = Array.from(keysSet);
+    } else {
+      columns = ['value'];
+    }
+  }
+
+  // ---- Header ----
+  thead.innerHTML = '';
+  if (columns.length) {
+    const trHead = document.createElement('tr');
+
+    // Index column
+    const thIdx = document.createElement('th');
+    thIdx.textContent = '#';
+    trHead.appendChild(thIdx);
+
+    columns.forEach(col => {
+      const th = document.createElement('th');
+      th.textContent = col;
+      trHead.appendChild(th);
+    });
+
+    thead.appendChild(trHead);
+  } else {
+    const trHead = document.createElement('tr');
+    const th = document.createElement('th');
+    th.textContent = 'No data';
+    trHead.appendChild(th);
+    thead.appendChild(trHead);
+  }
+
+  // ---- Paging ----
+  const pageSize = window.__ADMIN_REQUESTS_PAGE_SIZE || 10;
+  let page = window.__adminRequestsPage || 1;
+
+  const maxPage = Math.max(1, Math.ceil(total / pageSize));
+  if (page > maxPage) page = maxPage;
+  if (page < 1) page = 1;
+  window.__adminRequestsPage = page;
+
+  const startIdx = (page - 1) * pageSize;
+  const endIdx   = Math.min(startIdx + pageSize, total);
+  const slice    = filtered.slice(startIdx, endIdx);
+
+  // ---- Body rows ----
+  tbody.innerHTML = '';
+
+  slice.forEach((row, i) => {
+    const tr = document.createElement('tr');
+
+    // Index cell
+    const tdIdx = document.createElement('td');
+    tdIdx.textContent = String(startIdx + i + 1);
+    tr.appendChild(tdIdx);
+
+    if (columns.length) {
+      if (Array.isArray(row)) {
+        for (let c = 0; c < columns.length; c++) {
+          const td = document.createElement('td');
+          td.textContent =
+            row[c] !== undefined && row[c] !== null ? String(row[c]) : '';
+          tr.appendChild(td);
+        }
+      } else if (typeof row === 'object') {
+        columns.forEach(col => {
+          const td = document.createElement('td');
+          const val = row[col];
+          td.textContent =
+            val !== undefined && val !== null ? String(val) : '';
+          tr.appendChild(td);
+        });
+      } else {
+        const td = document.createElement('td');
+        td.textContent = row != null ? String(row) : '';
+        tr.appendChild(td);
+      }
+    }
+
+    tbody.appendChild(tr);
+  });
+
+  // ---- Showing text ----
+  if (!total) {
+    showingEl.textContent = 'Showing 0-0 of 0';
+  } else {
+    showingEl.textContent = `Showing ${startIdx + 1}-${endIdx} of ${total}`;
+  }
+
+  // ---- Pagination buttons ----
+  pagEl.innerHTML = '';
+  if (maxPage > 1) {
+    const makeBtn = (label, pageNum, disabled, active) => {
+      const b = document.createElement('button');
+      b.className = 'page-btn' + (active ? ' active' : '');
+      b.textContent = label;
+      if (disabled) {
+        b.disabled = true;
+      } else if (!active) {
+        b.addEventListener('click', () => {
+          window.__adminRequestsPage = pageNum;
+          renderAdminRequestsTable();
+        });
+      }
+      return b;
+    };
+
+    pagEl.appendChild(makeBtn('«', 1, page === 1, false));
+    for (let p = 1; p <= maxPage; p++) {
+      pagEl.appendChild(makeBtn(String(p), p, false, p === page));
+    }
+    pagEl.appendChild(makeBtn('»', maxPage, page === maxPage, false));
+  }
+}
+</script>

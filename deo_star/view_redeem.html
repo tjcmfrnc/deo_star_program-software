@@ -1,0 +1,77 @@
+        <div class="tab-content" id="tab-redeem">
+          <div class="redeem-header">
+            <div class="redeem-header-left">
+              <h1 class="page-title">
+                <i class="fa-solid fa-gift"></i>
+                Redeem Your Stars
+              </h1>
+              <p class="redeem-subtitle">Choose from our curated collection of rewards</p>
+            </div>
+            <div class="redeem-header-right">
+              <div class="star-wallet-minimal">
+                <div class="minimal-icon-wrap">
+                  <div class="minimal-orbit"></div>
+                  <i class="fa-solid fa-star"></i>
+                </div>
+                
+                <div class="minimal-content">
+                  <span class="minimal-label">Your Star Wallet</span>
+                  <span id="redeemUserStars" class="minimal-value">0</span>
+                </div>
+                
+                <div class="minimal-badge">Active</div>
+              </div>
+            </div>
+          </div>
+
+          <!-- Filter & Search Bar -->
+          <div class="redeem-filters">
+            <div class="filter-group">
+              <label>Category</label>
+              <select class="filter-select" id="redeemCategoryFilter">
+                <option value="all">All Items</option>
+                <option value="electronics">Electronics</option>
+                <option value="merchandise">Merchandise</option>
+                <option value="stationery">Stationery</option>
+              </select>
+            </div>
+
+            <div class="filter-group">
+              <label>Sort By</label>
+              <select class="filter-select" id="redeemSortFilter">
+                <option value="popular">Most Popular</option>
+                <option value="low-high">Price: Low to High</option>
+                <option value="high-low">Price: High to Low</option>
+                <option value="newest">Newest First</option>
+              </select>
+            </div>
+
+            <div class="filter-group search-group">
+              <label>Search</label>
+              <div class="search-wrapper">
+                <i class="fa-solid fa-search"></i>
+                <input
+                  type="text"
+                  class="filter-input"
+                  id="redeemSearchInput"
+                  placeholder="Search items..."
+                >
+              </div>
+            </div>
+          </div>
+
+          <!-- Items Grid (dynamic; JS will render cards here) -->
+          <div class="redeem-grid" id="redeemItemsGrid">
+            <!-- Cards are injected by renderRedeemGrid() -->
+          </div>
+
+          <!-- Empty State (hidden by default) -->
+          <div class="redeem-empty" id="redeemEmptyState" style="display: none;">
+            <i class="fa-solid fa-box-open"></i>
+            <h3>No Items Found</h3>
+            <p>Try adjusting your filters or search term</p>
+          </div>
+        </div>
+
+
+        <!-- Leaderboard Tab -->

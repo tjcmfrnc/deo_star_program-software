@@ -1,0 +1,460 @@
+<script>
+function calendarMonthLabel_(year, month) {
+  const date = new Date(Number(year), Number(month) - 1, 1, 12, 0, 0);
+  return new Intl.DateTimeFormat('en-US', { month: 'long', year: 'numeric' }).format(date);
+}
+
+function calendarSetText_(id, value) {
+  const element = document.getElementById(id);
+  if (element) element.textContent = value == null ? '' : String(value);
+}
+
+function calendarFullDateLabel_(dateValue) {
+  const match = String(dateValue || '').match(/^(\d{4})-(\d{2})-(\d{2})$/);
+  if (!match) return String(dateValue || '');
+  const date = new Date(Number(match[1]), Number(match[2]) - 1, Number(match[3]), 12, 0, 0);
+  return new Intl.DateTimeFormat('en-US', {
+    weekday: 'long',
+    month: 'long',
+    day: 'numeric',
+    year: 'numeric'
+  }).format(date);
+}
+
+function calendarManilaParts_() {
+  const parts = new Intl.DateTimeFormat('en-US', {
+    timeZone: 'Asia/Manila',
+    year: 'numeric',
+    month: '2-digit',
+    day: '2-digit'
+  }).formatToParts(new Date());
+  const values = {};
+  parts.forEach(part => { values[part.type] = part.value; });
+  return {
+    year: Number(values.year),
+    month: Number(values.month),
+    day: Number(values.day),
+    ymd: `${values.year}-${values.month}-${values.day}`
+  };
+}
+
+function profileCalendarDayClass_(day) {
+  if (day && day.holiday) return 'is-holiday';
+  if (day && day.companyClosure) return 'is-closure';
+  if (day && day.operationDay) return 'is-operating';
+  return 'is-weekend';
+}
+
+function renderProfileCalendarDetail_(day) {
+  const root = document.getElementById('profileCalendarDetail');
+  if (!root || !day) return;
+  const operationLabel = day.operationDay ? 'Operating day' : 'Company closed';
+  const operationIcon = day.operationDay ? 'fa-building-circle-check' : 'fa-building-circle-xmark';
+  const loginLabel = day.dailyLoginOpen ? 'Daily login open' : 'Daily login paused';
+  const loginClass = day.dailyLoginOpen ? 'is-open' : 'is-paused';
+  const loginIcon = day.dailyLoginOpen ? 'fa-circle-check' : 'fa-circle-pause';
+  const streakLabel = day.streakProtected ? 'Streak protected' : 'Streak required';
+  const streakClass = day.streakProtected ? 'is-protected' : 'is-open';
+  const notes = String(day.notes || '').trim();
+
+  root.innerHTML = `
+    <div class="company-calendar-detail-main">
+      <span class="company-calendar-detail-date">${escapeHtml_(calendarFullDateLabel_(day.date))}</span>
+      <strong>${escapeHtml_(day.name || day.type || 'Calendar date')}</strong>
+      ${notes ? `<small>${escapeHtml_(notes)}</small>` : ''}
+    </div>
+    <div class="company-calendar-detail-statuses">
+      <span class="company-calendar-status ${day.operationDay ? 'is-open' : 'is-paused'}"><i class="fa-solid ${operationIcon}"></i>${operationLabel}</span>
+      <span class="company-calendar-status ${loginClass}"><i class="fa-solid ${loginIcon}"></i>${loginLabel}</span>
+      <span class="company-calendar-status ${streakClass}"><i class="fa-solid fa-shield-halved"></i>${streakLabel}</span>
+    </div>
+  `;
+}
+
+function renderProfileCalendar_() {
+  const state = window.__profileCalendarState;
+  const data = state && state.data;
+  const grid = document.getElementById('profileCalendarGrid');
+  if (!grid || !data || !Array.isArray(data.days)) return;
+
+  const days = data.days;
+  const summary = data.summary || {};
+  const dateSet = new Set(days.map(day => day.date));
+  if (!dateSet.has(state.selectedDate)) {
+    state.selectedDate = dateSet.has(data.today) ? data.today : (days[0] && days[0].date) || '';
+  }
+
+  calendarSetText_('profileCalendarMonthLabel', calendarMonthLabel_(data.year, data.month));
+  calendarSetText_('profileCalendarOperatingCount', Number(summary.operatingDays || 0));
+  calendarSetText_('profileCalendarHolidayCount', Number(summary.holidaysAndClosures || 0));
+  calendarSetText_('profileCalendarLoginCount', Number(summary.dailyLoginOpenDays || 0));
+  calendarSetText_('profileCalendarProtectedCount', Number(summary.streakProtectedDays || 0));
+
+  const cells = [];
+  const firstWeekday = Number(data.firstWeekday || 0);
+  for (let index = 0; index < firstWeekday; index++) {
+    cells.push('<span class="company-calendar-empty-day" aria-hidden="true"></span>');
+  }
+  days.forEach(day => {
+    const dayNumber = Number(String(day.date || '').slice(-2));
+    const selected = day.date === state.selectedDate;
+    const today = day.date === data.today;
+    const kindClass = profileCalendarDayClass_(day);
+    const ruleLabel = day.dailyLoginOpen ? 'Login open' : 'Streak protected';
+    const aria = `${calendarFullDateLabel_(day.date)}: ${day.name}. ${ruleLabel}.`;
+    cells.push(`
+      <button
+        type="button"
+        class="company-calendar-day ${kindClass}${selected ? ' is-selected' : ''}${today ? ' is-today' : ''}"
+        data-calendar-date="${escapeAttr(day.date)}"
+        aria-label="${escapeAttr(aria)}"
+        aria-pressed="${selected ? 'true' : 'false'}"
+      >
+        <span class="company-calendar-day-number">${dayNumber}</span>
+        <span class="company-calendar-day-name">${escapeHtml_(day.name || day.type || '')}</span>
+        <span class="company-calendar-day-rule">${escapeHtml_(ruleLabel)}</span>
+      </button>
+    `);
+  });
+  while (cells.length < 42) {
+    cells.push('<span class="company-calendar-empty-day" aria-hidden="true"></span>');
+  }
+  grid.innerHTML = cells.join('');
+
+  renderProfileCalendarDetail_(days.find(day => day.date === state.selectedDate) || days[0]);
+}
+
+async function loadProfileCalendarMonth_(year, month, opts = {}) {
+  const state = window.__profileCalendarState;
+  if (state.loading) return;
+  state.loading = true;
+  calendarSetText_('profileCalendarMonthLabel', 'Loading calendar...');
+  try {
+    const data = await gas('starsCalendarGetMonth', { year: Number(year), month: Number(month) });
+    if (!data || !Array.isArray(data.days)) throw new Error('Calendar data is unavailable.');
+    state.year = Number(data.year);
+    state.month = Number(data.month);
+    state.data = data;
+    state.selectedDate = data.days.some(day => day.date === state.selectedDate) ? state.selectedDate : '';
+    window.__starsProfileBundle = window.__starsProfileBundle || {};
+    window.__starsProfileBundle.calendar = data;
+    renderProfileCalendar_();
+    return data;
+  } catch (err) {
+    console.error('[loadProfileCalendarMonth_]', err);
+    calendarSetText_('profileCalendarMonthLabel', 'Calendar unavailable');
+    if (opts.toast !== false) safeToast(err.message || 'Failed to load calendar.', 'danger');
+    throw err;
+  } finally {
+    state.loading = false;
+  }
+}
+
+function shiftProfileCalendarMonth_(offset) {
+  const state = window.__profileCalendarState;
+  const baseYear = Number(state.year || calendarManilaParts_().year);
+  const baseMonth = Number(state.month || calendarManilaParts_().month);
+  const target = new Date(baseYear, baseMonth - 1 + Number(offset || 0), 1, 12, 0, 0);
+  state.selectedDate = '';
+  return loadProfileCalendarMonth_(target.getFullYear(), target.getMonth() + 1);
+}
+
+function wireProfileCalendarEventsOnce_() {
+  const state = window.__profileCalendarState;
+  if (state.wired) return;
+  state.wired = true;
+
+  document.getElementById('profileCalendarPrevBtn')?.addEventListener('click', () => shiftProfileCalendarMonth_(-1));
+  document.getElementById('profileCalendarNextBtn')?.addEventListener('click', () => shiftProfileCalendarMonth_(1));
+  document.getElementById('profileCalendarTodayBtn')?.addEventListener('click', () => {
+    const today = calendarManilaParts_();
+    state.selectedDate = today.ymd;
+    loadProfileCalendarMonth_(today.year, today.month);
+  });
+
+  const grid = document.getElementById('profileCalendarGrid');
+  if (grid) {
+    grid.addEventListener('click', event => {
+      const button = event.target.closest('[data-calendar-date]');
+      if (!button || !grid.contains(button)) return;
+      state.selectedDate = button.dataset.calendarDate || '';
+      renderProfileCalendar_();
+    });
+  }
+}
+
+function bindCompanyCalendar(bundle) {
+  wireProfileCalendarEventsOnce_();
+  const state = window.__profileCalendarState;
+  const data = bundle && bundle.calendar;
+  if (data && Array.isArray(data.days)) {
+    state.year = Number(data.year);
+    state.month = Number(data.month);
+    state.data = data;
+    renderProfileCalendar_();
+    return;
+  }
+  if (!state.data && !state.loading) {
+    const today = calendarManilaParts_();
+    loadProfileCalendarMonth_(today.year, today.month, { toast: false }).catch(() => {});
+  }
+}
+
+function adminCalendarModal_() {
+  if (!window.__adminCalendarModalInstance) {
+    const el = document.getElementById('adminCalendarModal');
+    if (!el) return null;
+    window.__adminCalendarModalInstance = bootstrap.Modal.getOrCreateInstance(el);
+  }
+  return window.__adminCalendarModalInstance;
+}
+
+function openAdminCalendarModal_(item) {
+  const value = (id, next) => {
+    const el = document.getElementById(id);
+    if (el) el.value = next == null ? '' : String(next);
+  };
+  const editing = !!(item && item.date);
+  const today = calendarManilaParts_();
+  value('adminCalendarOriginalDate', editing ? item.date : '');
+  value('adminCalendarDate', editing ? item.date : today.ymd);
+  value('adminCalendarName', editing ? item.name : '');
+  value('adminCalendarType', editing ? item.type : 'Holiday');
+  value('adminCalendarLoginRule', editing ? item.dailyLoginRule : 'Paused');
+  value('adminCalendarNotes', editing ? item.notes : '');
+  const enabled = document.getElementById('adminCalendarEnabled');
+  if (enabled) enabled.checked = editing ? !!item.enabled : true;
+
+  const title = document.getElementById('adminCalendarModalTitle');
+  const subtitle = document.getElementById('adminCalendarModalSubtitle');
+  if (title) {
+    title.innerHTML = `<i class="fa-regular fa-calendar-plus"></i>${editing ? 'Edit Calendar Date' : 'Add Calendar Date'}`;
+  }
+  if (subtitle) {
+    subtitle.textContent = editing
+      ? 'Update company operation and daily-login behavior.'
+      : 'Configure company operation and daily-login behavior.';
+  }
+  const modal = adminCalendarModal_();
+  if (modal) modal.show();
+  setTimeout(() => document.getElementById('adminCalendarName')?.focus(), 150);
+}
+
+function renderAdminCalendar() {
+  const body = document.getElementById('adminCalendarBody');
+  if (!body) return;
+  const search = String(document.getElementById('adminCalendarSearch')?.value || '').trim().toLowerCase();
+  const type = String(document.getElementById('adminCalendarTypeFilter')?.value || 'all');
+  const status = String(document.getElementById('adminCalendarStatusFilter')?.value || 'all');
+  const rows = (window.__adminCalendarItems || []).filter(item => {
+    if (type !== 'all' && item.type !== type) return false;
+    if (status === 'enabled' && !item.enabled) return false;
+    if (status === 'disabled' && item.enabled) return false;
+    if (!search) return true;
+    return [item.date, item.name, item.type, item.dailyLoginRule, item.notes]
+      .some(value => String(value || '').toLowerCase().includes(search));
+  }).sort((a, b) => String(a.date || '').localeCompare(String(b.date || '')));
+
+  if (!rows.length) {
+    body.innerHTML = `
+      <tr class="calendar-admin-empty">
+        <td colspan="7"><i class="fa-regular fa-calendar-xmark"></i>No calendar entries match the current filters.</td>
+      </tr>
+    `;
+    return;
+  }
+
+  body.innerHTML = rows.map(item => {
+    const typeClass = item.type === 'Holiday'
+      ? 'is-holiday'
+      : (item.type === 'Company Closure' ? 'is-closure' : 'is-operating');
+    const operationLabel = item.type === 'Operating Day' ? 'Special operating day' : item.type;
+    const loginOpen = item.dailyLoginRule === 'Open';
+    return `
+      <tr data-calendar-admin-date="${escapeAttr(item.date)}">
+        <td><strong>${escapeHtml_(calendarFullDateLabel_(item.date))}</strong></td>
+        <td class="calendar-admin-event">
+          <strong>${escapeHtml_(item.name || '')}</strong>
+          ${item.notes ? `<small title="${escapeAttr(item.notes)}">${escapeHtml_(item.notes)}</small>` : ''}
+        </td>
+        <td><span class="calendar-admin-badge ${typeClass}"><i class="fa-solid ${item.type === 'Operating Day' ? 'fa-building-circle-check' : 'fa-building-circle-xmark'}"></i>${operationLabel}</span></td>
+        <td><span class="calendar-admin-badge ${loginOpen ? 'is-enabled' : 'is-holiday'}"><i class="fa-solid ${loginOpen ? 'fa-circle-check' : 'fa-circle-pause'}"></i>${loginOpen ? 'Open' : 'Paused'}</span></td>
+        <td><span class="calendar-admin-badge ${loginOpen ? 'is-enabled' : 'is-closure'}"><i class="fa-solid fa-shield-halved"></i>${loginOpen ? 'Required' : 'Protected'}</span></td>
+        <td><span class="calendar-admin-badge ${item.enabled ? 'is-enabled' : 'is-disabled'}"><i class="fa-solid fa-circle"></i>${item.enabled ? 'Enabled' : 'Disabled'}</span></td>
+        <td>
+          <div class="calendar-admin-row-actions">
+            <button type="button" class="calendar-admin-action" data-action="edit" title="Edit date" aria-label="Edit ${escapeAttr(item.name)}"><i class="fa-solid fa-pen"></i></button>
+            <button type="button" class="calendar-admin-action is-delete" data-action="delete" title="Delete date" aria-label="Delete ${escapeAttr(item.name)}"><i class="fa-solid fa-trash"></i></button>
+          </div>
+        </td>
+      </tr>
+    `;
+  }).join('');
+}
+
+function applyAdminCalendarResponse_(res) {
+  if (res && Array.isArray(res.items)) {
+    window.__adminCalendarItems = res.items;
+    adminMarkFetched_('calendar');
+  }
+  renderAdminCalendar();
+}
+
+async function refreshCalendarConsumers_() {
+  const state = window.__profileCalendarState;
+  if (state && state.year && state.month) {
+    await loadProfileCalendarMonth_(state.year, state.month, { toast: false }).catch(() => {});
+  }
+  const bundle = window.__starsProfileBundle || {};
+  const dailyStars = Number(bundle.stars && bundle.stars.dailyStars || 0);
+  await refreshDailyStatus({ dailyStars }).catch(() => {});
+}
+
+async function saveAdminCalendar_() {
+  const form = document.getElementById('adminCalendarForm');
+  if (form && !form.reportValidity()) return;
+  const payload = {
+    originalDate: String(document.getElementById('adminCalendarOriginalDate')?.value || '').trim(),
+    date: String(document.getElementById('adminCalendarDate')?.value || '').trim(),
+    name: String(document.getElementById('adminCalendarName')?.value || '').trim(),
+    type: String(document.getElementById('adminCalendarType')?.value || 'Holiday'),
+    dailyLoginRule: String(document.getElementById('adminCalendarLoginRule')?.value || 'Paused'),
+    notes: String(document.getElementById('adminCalendarNotes')?.value || '').trim(),
+    enabled: !!document.getElementById('adminCalendarEnabled')?.checked
+  };
+  const button = document.getElementById('adminCalendarSaveBtn');
+  try {
+    if (button) button.disabled = true;
+    showOverlay(true);
+    const res = await gas('starsCalendarSave', payload);
+    applyAdminCalendarResponse_(res);
+    const modal = adminCalendarModal_();
+    if (modal) modal.hide();
+    safeToast('Calendar date saved.', 'success');
+    await refreshCalendarConsumers_();
+  } catch (err) {
+    console.error('[saveAdminCalendar_]', err);
+    safeToast(err.message || 'Failed to save calendar date.', 'danger');
+  } finally {
+    if (button) button.disabled = false;
+    showOverlay(false);
+  }
+}
+
+async function deleteAdminCalendar_(item) {
+  const confirmed = await appConfirm(`Delete "${item.name}" from the company calendar?`, {
+    title: 'Delete calendar date',
+    okText: 'Delete',
+    meta: 'Default weekday and weekend rules will apply after deletion.'
+  });
+  if (!confirmed) return;
+  try {
+    showOverlay(true);
+    const res = await gas('starsCalendarDelete', { date: item.date });
+    applyAdminCalendarResponse_(res);
+    safeToast(res && res.deleted ? 'Calendar date deleted.' : 'Calendar date was already removed.', res && res.deleted ? 'success' : 'warning');
+    await refreshCalendarConsumers_();
+  } catch (err) {
+    console.error('[deleteAdminCalendar_]', err);
+    safeToast(err.message || 'Failed to delete calendar date.', 'danger');
+  } finally {
+    showOverlay(false);
+  }
+}
+
+async function refreshAdminCalendar(opts = {}) {
+  const overlay = opts.overlay !== false;
+  const toast = opts.toast !== false;
+  if (overlay) showOverlay(true);
+  try {
+    const items = await gas('starsCalendarAdminList');
+    window.__adminCalendarItems = Array.isArray(items) ? items : [];
+    adminMarkFetched_('calendar');
+    renderAdminCalendar();
+    if (toast) safeToast('Calendar refreshed.', 'success');
+    return window.__adminCalendarItems;
+  } catch (err) {
+    console.error('[refreshAdminCalendar]', err);
+    if (toast) safeToast(err.message || 'Failed to refresh calendar.', 'danger');
+    throw err;
+  } finally {
+    if (overlay) showOverlay(false);
+  }
+}
+
+function wireAdminCalendarEventsOnce() {
+  if (window.__adminCalendarWired) return;
+  window.__adminCalendarWired = true;
+  const add = document.getElementById('adminCalendarAddBtn');
+  const refresh = document.getElementById('adminCalendarRefreshBtn');
+  const search = document.getElementById('adminCalendarSearch');
+  const type = document.getElementById('adminCalendarTypeFilter');
+  const status = document.getElementById('adminCalendarStatusFilter');
+  const body = document.getElementById('adminCalendarBody');
+  const form = document.getElementById('adminCalendarForm');
+  const typeInput = document.getElementById('adminCalendarType');
+
+  if (add) add.addEventListener('click', () => openAdminCalendarModal_(null));
+  if (refresh) refresh.addEventListener('click', () => refreshAdminCalendar());
+  if (search) search.addEventListener('input', renderAdminCalendar);
+  if (type) type.addEventListener('change', renderAdminCalendar);
+  if (status) status.addEventListener('change', renderAdminCalendar);
+  if (typeInput) {
+    typeInput.addEventListener('change', () => {
+      const loginRule = document.getElementById('adminCalendarLoginRule');
+      if (loginRule) loginRule.value = typeInput.value === 'Operating Day' ? 'Open' : 'Paused';
+    });
+  }
+  if (form) {
+    form.addEventListener('submit', event => {
+      event.preventDefault();
+      saveAdminCalendar_();
+    });
+  }
+  if (body) {
+    body.addEventListener('click', async event => {
+      const button = event.target.closest('button[data-action]');
+      const row = event.target.closest('[data-calendar-admin-date]');
+      if (!button || !row || !body.contains(row)) return;
+      const item = (window.__adminCalendarItems || []).find(entry => entry.date === row.dataset.calendarAdminDate);
+      if (!item) return;
+      if (button.dataset.action === 'edit') openAdminCalendarModal_(item);
+      if (button.dataset.action === 'delete') await deleteAdminCalendar_(item);
+    });
+  }
+}
+
+const RELEASE_NOTES = [
+  {
+    version: "v2.7.0",
+    date: "March 31, 2026",
+    items: [
+      "Added holiday calendar support to improve streak tracking accuracy.",
+      "Recalibrated user daily streaks based on the updated weekend and holiday logic.",
+      "Applied a patch reward of +10 Stars to all active users."
+    ]
+  },
+  {
+    version: "v2.6.2",
+    date: "Feb 13, 2026",
+    // items: [
+    //   "Release Notes UI + version history view",
+    //   "Search behavior now consistent across all tables (visible only to the admin users)",
+    //   "Version info modal toggle with Release Notes and Support links",
+    //   "Support modal with Jira portal, email, and diagnostics",
+    //   "Adjustment of daily login star reward",
+    //   "All test-related token and star claims entries have been removed.",
+    //   "Backend data values adjustment related to the daily star reward",
+    // ]
+  },
+  {
+    version: "v2.5.0",
+    date: "Feb 06, 2026",
+    // items: [
+    //   "Admin catalog improvements with live preview (visible only to the admin users)",
+    //   "Enhanced redemption receipt system",
+    //   "Improved daily check-in UI with streak tracking"
+    // ]
+  }
+];
+</script>

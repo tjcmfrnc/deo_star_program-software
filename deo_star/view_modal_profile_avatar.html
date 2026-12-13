@@ -1,0 +1,88 @@
+  <!-- Profile Avatar Settings Modal -->
+  <div
+    class="modal fade profile-avatar-settings-modal"
+    id="profileAvatarSettingsModal"
+    tabindex="-1"
+    aria-labelledby="profileAvatarSettingsTitle"
+    aria-describedby="profileAvatarSettingsSubtitle"
+    aria-hidden="true"
+  >
+    <div class="modal-dialog modal-dialog-centered modal-dialog-scrollable">
+      <div class="modal-content">
+        <div class="modal-header profile-avatar-modal-header">
+          <div class="profile-avatar-modal-heading">
+            <span class="profile-avatar-modal-icon" aria-hidden="true">
+              <i class="fa-solid fa-user-astronaut"></i>
+            </span>
+            <div>
+              <h2 class="modal-title" id="profileAvatarSettingsTitle">Avatar settings</h2>
+              <p id="profileAvatarSettingsSubtitle">Choose how you appear across DEO Stars.</p>
+            </div>
+          </div>
+          <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close avatar settings"></button>
+        </div>
+
+        <div class="modal-body">
+          <div class="profile-avatar-perk" id="profileAvatarPerk" hidden>
+            <section class="profile-avatar-current" aria-label="Current profile avatar">
+              <div id="profileAvatarSettingsPreview" class="profile-avatar-settings-preview" aria-hidden="true"></div>
+              <div class="profile-avatar-current-copy">
+                <span id="profileAvatarPerkStatus" class="profile-avatar-perk-status"></span>
+                <h3 id="profileAvatarSettingsName">Your profile</h3>
+                <p id="profileAvatarCurrentLabel" aria-live="polite">Current avatar</p>
+              </div>
+            </section>
+
+            <div class="profile-avatar-locked-message">
+              <span class="profile-avatar-locked-icon" aria-hidden="true">
+                <i class="fa-solid fa-lock"></i>
+              </span>
+              <div>
+                <strong>Weekly profile perk</strong>
+                <p>Finish in the weekly top three to unlock avatar presets and custom uploads.</p>
+              </div>
+            </div>
+
+            <div class="profile-avatar-card-body">
+              <div class="profile-avatar-options-head">
+                <div>
+                  <span>Choose an avatar</span>
+                  <small>Select a preset or one of your uploaded images.</small>
+                </div>
+                <span id="profileAvatarUploadCount" class="profile-avatar-option-count" aria-live="polite"></span>
+              </div>
+
+              <div class="profile-avatar-presets" id="profileAvatarPresetGrid" role="group" aria-label="Avatar options"></div>
+
+              <button type="button" class="profile-avatar-upload-btn" id="profileAvatarUploadLabel">
+                <span class="profile-avatar-upload-icon" aria-hidden="true">
+                  <i class="fa-solid fa-cloud-arrow-up"></i>
+                </span>
+                <span class="profile-avatar-upload-copy">
+                  <strong>Upload a new image</strong>
+                  <small>JPG, PNG, or WEBP up to 5 MB</small>
+                </span>
+                <i class="fa-solid fa-chevron-right profile-avatar-upload-arrow" aria-hidden="true"></i>
+              </button>
+              <input id="profileAvatarUploadInput" type="file" accept="image/png,image/jpeg,image/webp" hidden>
+            </div>
+          </div>
+        </div>
+
+        <div class="modal-footer profile-avatar-modal-footer">
+          <button
+            type="button"
+            id="profileAvatarResetBtn"
+            class="profile-avatar-reset-btn"
+            aria-label="Reset avatar and remove saved uploads"
+            title="Reset avatar and remove saved uploads"
+            hidden
+          >
+            <i class="fa-solid fa-rotate-left" aria-hidden="true"></i>
+            <span>Reset avatar</span>
+          </button>
+          <button type="button" class="profile-avatar-done-btn" data-bs-dismiss="modal">Done</button>
+        </div>
+      </div>
+    </div>
+  </div>

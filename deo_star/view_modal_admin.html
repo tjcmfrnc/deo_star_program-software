@@ -1,0 +1,196 @@
+  <!-- Admin Directory: Add / Edit Admin Modal -->
+  <div class="modal fade admin-directory-modal" id="adminDirectoryModal" tabindex="-1" aria-hidden="true">
+    <div class="modal-dialog modal-dialog-centered modal-lg">
+      <div class="modal-content">
+        <!-- Header -->
+        <div class="modal-header">
+          <div>
+            <h5 class="modal-title" id="adminDirectoryModalTitle">
+              <i class="fa-solid fa-user-gear"></i>
+              Add Admin
+            </h5>
+            <small class="d-block mt-1" id="adminDirectoryModalSubtitle">
+              Create or update admin access for XS-DEO Stars.
+            </small>
+          </div>
+          <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
+        </div>
+
+        <!-- Body -->
+        <div class="modal-body">
+          <form id="adminDirectoryForm" autocomplete="off">
+            <input type="hidden" id="adminDirectoryFormMode" value="add">
+            <input type="hidden" id="adminDirectoryUserId" value="">
+
+            <div class="row g-4">
+              <!-- LEFT COLUMN -->
+              <div class="col-md-7">
+                <!-- Full Name -->
+                <div class="mb-3">
+                  <label class="form-label">
+                    Full Name <span class="text-danger">*</span>
+                  </label>
+                  <input 
+                    type="text" 
+                    class="form-control" 
+                    id="adminUserName" 
+                    placeholder="Juan Dela Cruz" 
+                    required
+                  >
+                </div>
+
+                <!-- Email -->
+                <div class="mb-3">
+                  <label class="form-label">
+                    Email <span class="text-danger">*</span>
+                  </label>
+                  <input 
+                    type="email" 
+                    class="form-control" 
+                    id="adminUserEmail" 
+                    placeholder="name@xinyxsemicon.com" 
+                    required
+                  >
+                  <small class="text-muted d-block mt-1">
+                    Use the official Xinyx email address.
+                  </small>
+                </div>
+
+                <!-- Department / Section -->
+                <div class="row g-3">
+                  <div class="col-md-6">
+                    <label class="form-label">Department</label>
+                    <input 
+                      type="text" 
+                      class="form-control" 
+                      id="adminUserDept" 
+                      placeholder="SWDD"
+                    >
+                  </div>
+                  <div class="col-md-6">
+                    <label class="form-label">Section</label>
+                    <input 
+                      type="text" 
+                      class="form-control" 
+                      id="adminUserSection" 
+                      placeholder="XS-DEO"
+                    >
+                  </div>
+                </div>
+              </div>
+
+              <!-- RIGHT COLUMN -->
+              <div class="col-md-5">
+                <!-- Role -->
+                <div class="mb-3">
+                  <label class="form-label">Role</label>
+                  <select class="form-select" id="adminUserRole">
+                    <option value="admin">Admin</option>
+                    <option value="user">User</option>
+                  </select>
+                  <small class="text-muted d-block mt-1">
+                    <strong>Admin</strong> has access to approval, catalog, and directory tools.
+                  </small>
+                </div>
+
+                <!-- Toggles -->
+                <div class="mb-3">
+                  <label class="form-label d-block mb-2">Access Flags</label>
+                  <div class="form-check form-switch mb-2">
+                    <input 
+                      class="form-check-input" 
+                      type="checkbox" 
+                      id="adminUserEnabled" 
+                      checked
+                    >
+                    <label class="form-check-label" for="adminUserEnabled">
+                      Enabled (can sign in and use Stars)
+                    </label>
+                  </div>
+                  <div class="form-check form-switch">
+                    <input 
+                      class="form-check-input" 
+                      type="checkbox" 
+                      id="adminUserSuper"
+                    >
+                    <label class="form-check-label" for="adminUserSuper">
+                      Super Admin (full admin privileges)
+                    </label>
+                  </div>
+                </div>
+
+                <!-- Joined / Meta -->
+                <div class="mb-3">
+                  <label class="form-label">Meta</label>
+                  <div class="border rounded px-3 py-2 bg-light small" id="adminUserMetaBox">
+                    <div id="adminUserJoinedText" class="text-muted">
+                      Joined: will be set automatically
+                    </div>
+                  </div>
+                </div>
+              </div>
+            </div>
+          </form>
+        </div>
+
+        <!-- Footer -->
+        <div class="modal-footer">
+          <small class="me-auto text-muted">
+            <i class="fa-solid fa-circle-info"></i>
+            Only trusted users should be given <strong>Admin</strong> or <strong>Super Admin</strong> roles.
+          </small>
+          <div class="d-flex gap-2">
+            <button type="button" class="btn btn-secondary" data-bs-dismiss="modal">
+              Cancel
+            </button>
+            <button type="button" class="btn btn-primary" id="adminDirectorySaveBtn">
+              <i class="fa-solid fa-floppy-disk"></i>
+              Save
+            </button>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <div class="modal fade confirm-modal" id="confirmModal" tabindex="-1">
+    <div class="modal-dialog modal-dialog-centered">
+      <div class="modal-content">
+        <div class="modal-header">
+          <div class="confirm-icon-wrap">
+            <div class="confirm-icon-ring"></div>
+            <div class="confirm-icon-main">
+              <i class="fa-solid fa-triangle-exclamation"></i>
+            </div>
+          </div>
+          <div class="confirm-text-block">
+            <h5 class="confirm-title" id="confirmModalLabel">Confirm action</h5>
+            <p class="confirm-message" id="confirmModalMessage">
+              Are you sure you want to do this?
+            </p>
+            <p class="confirm-meta" id="confirmModalMeta">
+              This action cannot be undone.
+            </p>
+          </div>
+          <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
+        </div>
+
+        <div class="modal-body">
+          <!-- extra details if needed -->
+        </div>
+
+        <div class="modal-footer">
+          <button type="button"
+                  class="btn btn-light btn-confirm-cancel"
+                  data-bs-dismiss="modal">
+            Cancel
+          </button>
+          <button type="button"
+                  class="btn btn-primary btn-confirm-ok"
+                  id="confirmModalOkBtn">
+            Yes, continue
+          </button>
+        </div>
+      </div>
+    </div>
+  </div>

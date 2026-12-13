@@ -1,0 +1,2179 @@
+<script>
+(function () {
+  'use strict';
+
+  const ENGAGEMENT_TTL_MS_ = 20000;
+  const ENGAGEMENT_COLUMNS_ = 7;
+  const ENGAGEMENT_STATUS_META_ = Object.freeze({
+    active:   { label: 'Active',          className: 'engagement-status--active',   icon: 'fa-circle-check' },
+    recent:   { label: 'Recent',          className: 'engagement-status--active',   icon: 'fa-clock' },
+    'at-risk': { label: 'At risk',         className: 'engagement-status--at-risk', icon: 'fa-triangle-exclamation' },
+    inactive: { label: 'Inactive',        className: 'engagement-status--inactive', icon: 'fa-circle-pause' },
+    never:    { label: 'Never active',    className: 'engagement-status--inactive', icon: 'fa-circle-minus' },
+    unknown:  { label: 'Unknown',         className: 'engagement-status--unknown',  icon: 'fa-circle-question' }
+  });
+
+  function createEngagementActionState_() {
+    return {
+      mode: 'action',
+      step: 'compose',
+      recipientIds: [],
+      draft: null,
+      composeDraft: null,
+      requestId: '',
+      payloadKey: '',
+      busy: false,
+      allowHide: false,
+      trigger: null
+    };
+  }
+
+  function createEngagementState_() {
+    return {
+      bundle: null,
+      members: [],
+      memberById: new Map(),
+      loaded: false,
+      loading: false,
+      loadPromise: null,
+      templatePromise: null,
+      mutationPromise: null,
+      lastFetchAt: 0,
+      ttlMs: ENGAGEMENT_TTL_MS_,
+      requestSeq: 0,
+      appliedSeq: 0,
+      sessionEpoch: 0,
+      selectedIds: new Set(),
+      query: '',
+      statusFilter: 'all',
+      groupFilter: 'all',
+      wired: false,
+      searchTimer: null,
+      email: createEngagementActionState_(),
+      boost: createEngagementActionState_()
+    };
+  }
+
+  const state = window.__adminEngagementState || createEngagementState_();
+  window.__adminEngagementState = state;
+
+  function byId_(id) {
+    return document.getElementById(id);
+  }
+
+  function string_(value) {
+    return value == null ? '' : String(value).trim();
+  }
+
+  function finiteNumber_(value, fallback) {
+    const number = Number(value);
+    return Number.isFinite(number) ? number : fallback;
+  }
+
+  function nonNegativeInt_(value, fallback) {
+    const number = finiteNumber_(value, NaN);
+    return Number.isFinite(number) ? Math.max(0, Math.floor(number)) : fallback;
+  }
+
+  function firstDefined_(source, keys, fallback) {
+    const value = source && typeof source === 'object' ? source : {};
+    for (const key of keys) {
+      if (value[key] !== undefined && value[key] !== null) return value[key];
+    }
+    return fallback;
+  }
+
+  function boolean_(value, fallback) {
+    if (value === true || value === false) return value;
+    if (value === 1 || value === '1') return true;
+    if (value === 0 || value === '0') return false;
+    const normalized = string_(value).toLowerCase();
+    if (['true', 'yes', 'enabled', 'eligible', 'available', 'ready'].includes(normalized)) return true;
+    if (['false', 'no', 'disabled', 'ineligible', 'unavailable', 'not_ready'].includes(normalized)) return false;
+    return fallback;
+  }
+
+  function escapeHtmlLocal_(value) {
+    return String(value == null ? '' : value)
+      .replace(/&/g, '&amp;')
+      .replace(/</g, '&lt;')
+      .replace(/>/g, '&gt;')
+      .replace(/"/g, '&quot;')
+      .replace(/'/g, '&#39;');
+  }
+
+  function escapeAttrLocal_(value) {
+    return escapeHtmlLocal_(value).replace(/`/g, '&#96;');
+  }
+
+  function safeImageUrl_(value) {
+    const raw = string_(value);
+    if (!raw) return '';
+    if (/^data:image\/(?:png|jpe?g|gif|webp);base64,/i.test(raw)) return raw;
+    try {
+      const parsed = new URL(raw, window.location && window.location.href);
+      return parsed.protocol === 'https:' || parsed.protocol === 'http:' ? parsed.href : '';
+    } catch (error) {
+      return '';
+    }
+  }
+
+  function initialsLocal_(name, email) {
+    if (typeof window.initials === 'function') {
+      try { return String(window.initials(name, email) || '').slice(0, 3); } catch (error) {}
+    }
+    const source = string_(name) || string_(email).split('@')[0];
+    const parts = source.replace(/[._-]+/g, ' ').split(/\s+/).filter(Boolean);
+    if (!parts.length) return '★';
+    if (parts.length === 1) return parts[0].slice(0, 1).toUpperCase();
+    return (parts[0][0] + parts[parts.length - 1][0]).toUpperCase();
+  }
+
+  function normalizeStatus_(value) {
+    const status = string_(value).toLowerCase().replace(/[\s_]+/g, '-');
+    if (['active', 'engaged', 'current', 'online'].includes(status)) return 'active';
+    if (['recent', 'recently-active'].includes(status)) return 'recent';
+    if (['at-risk', 'atrisk', 'needs-attention', 'cooling'].includes(status)) return 'at-risk';
+    if (['inactive', 'dormant', 'stale'].includes(status)) return 'inactive';
+    if (['never', 'never-active', 'never-observed', 'never-logged-in'].includes(status)) return 'never';
+    return 'unknown';
+  }
+
+  function normalizeGroup_(value) {
+    if (value && typeof value === 'object') {
+      const name = string_(firstDefined_(value, ['name', 'label', 'groupName'], ''));
+      const code = string_(firstDefined_(value, ['code', 'shortCode', 'groupCode'], ''));
+      return {
+        id: string_(firstDefined_(value, ['id', 'groupId'], code || name)),
+        name: name || code || 'Unassigned',
+        code
+      };
+    }
+    const name = string_(value);
+    return { id: name, name: name || 'Unassigned', code: '' };
+  }
+
+  function normalizeIsoLike_(value) {
+    if (value instanceof Date && Number.isFinite(+value)) return value.toISOString();
+    const raw = string_(value);
+    if (!raw) return '';
+    const epoch = Date.parse(raw);
+    return Number.isFinite(epoch) ? raw : '';
+  }
+
+  function normalizeMember_(raw, index) {
+    const source = raw && typeof raw === 'object' ? raw : {};
+    const id = string_(firstDefined_(source, ['id', 'memberId', 'userId', 'uid'], ''));
+    const email = string_(firstDefined_(source, ['email', 'emailAddress'], '')).toLowerCase();
+    const name = string_(firstDefined_(source, ['name', 'displayName', 'fullName'], '')) || email || 'Unnamed member';
+    const group = normalizeGroup_(firstDefined_(source, ['group', 'memberGroup', 'groupName'], null));
+    const status = normalizeStatus_(firstDefined_(source, ['status', 'engagementStatus', 'activityStatus'], 'unknown'));
+    const inviteEligible = id
+      ? boolean_(firstDefined_(source, ['inviteEligible', 'canInvite', 'isInviteEligible'], false), false)
+      : false;
+    const boostEligible = id
+      ? boolean_(firstDefined_(source, ['boostEligible', 'canBoost', 'isBoostEligible'], false), false)
+      : false;
+
+    return {
+      id,
+      uiKey: id || `missing-${index}`,
+      name,
+      email,
+      group,
+      status,
+      statusReason: string_(firstDefined_(source, ['statusReason', 'eligibilityReason', 'reason'], '')),
+      lastLoginAt: normalizeIsoLike_(firstDefined_(source, ['lastLoginAt', 'lastLogin', 'loginAt'], '')),
+      lastCheckInDate: normalizeIsoLike_(firstDefined_(source, ['lastCheckInDate', 'lastCheckDate', 'lastCheckInAt'], '')),
+      loginDaysAgo: nonNegativeInt_(firstDefined_(source, ['loginDaysAgo', 'daysSinceLogin'], null), null),
+      checkInDaysAgo: nonNegativeInt_(firstDefined_(source, ['checkInDaysAgo', 'daysSinceCheckIn'], null), null),
+      lastInviteAt: normalizeIsoLike_(firstDefined_(source, ['lastInviteAt', 'inviteSentAt'], '')),
+      lastInviteStatus: string_(firstDefined_(source, ['lastInviteStatus', 'inviteStatus'], '')),
+      inviteEligible,
+      boostEligible,
+      availableStars: Math.max(0, finiteNumber_(firstDefined_(source, ['availableStars', 'stars', 'balance'], 0), 0)),
+      picture: safeImageUrl_(firstDefined_(source, ['picture', 'avatarUrl', 'profileImage'], '')),
+      raw: source
+    };
+  }
+
+  function normalizeRules_(raw) {
+    const source = raw && typeof raw === 'object' ? raw : {};
+    const minBoostStars = Math.max(1, nonNegativeInt_(firstDefined_(source, ['minBoostStars', 'boostMinStars', 'minimumBoost'], 1), 1));
+    const maxBoostStarsRaw = nonNegativeInt_(firstDefined_(source, ['maxBoostStars', 'boostMaxStars', 'maximumBoost'], 0), 0);
+    return {
+      minBoostStars,
+      maxBoostStars: maxBoostStarsRaw > 0 ? Math.max(minBoostStars, maxBoostStarsRaw) : 0,
+      defaultBoostStars: Math.max(minBoostStars, nonNegativeInt_(firstDefined_(source, ['defaultBoostStars', 'boostDefaultStars'], minBoostStars), minBoostStars)),
+      maxInviteBatch: nonNegativeInt_(firstDefined_(source, ['maxInviteBatch', 'inviteBatchLimit'], 0), 0),
+      maxBoostBatch: nonNegativeInt_(firstDefined_(source, ['maxBoostBatch', 'boostBatchLimit'], 0), 0),
+      inactiveLoginDays: nonNegativeInt_(firstDefined_(source, ['inactiveLoginDays', 'inactiveDays'], 14), 14),
+      activeCheckInDays: nonNegativeInt_(firstDefined_(source, ['activeCheckInDays', 'activeDays'], 7), 7),
+      inviteCooldownDays: nonNegativeInt_(firstDefined_(source, ['inviteCooldownDays', 'cooldownDays'], 0), 0),
+      rolloutGraceKnown: boolean_(firstDefined_(source, ['rolloutGraceKnown'], true), true),
+      rolloutGraceActive: boolean_(firstDefined_(source, ['rolloutGraceActive'], false), false),
+      rolloutGraceEndsAt: normalizeIsoLike_(firstDefined_(source, ['rolloutGraceEndsAt'], '')),
+      rolloutGraceDaysRemaining: nonNegativeInt_(firstDefined_(source, ['rolloutGraceDaysRemaining'], null), null),
+      raw: source
+    };
+  }
+
+  function normalizeTemplate_(raw) {
+    const source = raw && typeof raw === 'object' ? raw : {};
+    return {
+      subject: String(firstDefined_(source, ['subject', 'emailSubject'], '') || ''),
+      body: String(firstDefined_(source, ['body', 'message', 'emailBody'], '') || ''),
+      updatedAt: normalizeIsoLike_(firstDefined_(source, ['updatedAt', 'savedAt'], '')),
+      updatedBy: string_(firstDefined_(source, ['updatedBy', 'savedBy'], ''))
+    };
+  }
+
+  function normalizeMail_(raw) {
+    const source = raw && typeof raw === 'object' ? raw : {};
+    const availabilityFlags = ['enabled', 'available', 'configured', 'ready']
+      .filter(key => source[key] !== undefined && source[key] !== null)
+      .map(key => boolean_(source[key], true));
+    const explicitlyUnavailable = availabilityFlags.some(value => value === false);
+    return {
+      available: !explicitlyUnavailable,
+      quotaRemaining: nonNegativeInt_(firstDefined_(source, ['remainingDailyQuota', 'quotaRemaining', 'remaining', 'remainingQuota'], null), null),
+      reason: string_(firstDefined_(source, ['reason', 'statusReason', 'message'], '')),
+      raw: source
+    };
+  }
+
+  function normalizedSummaryValue_(summary, keys, fallback) {
+    const raw = firstDefined_(summary, keys, null);
+    return raw == null ? fallback : nonNegativeInt_(raw, fallback);
+  }
+
+  function normalizeBundle_(raw) {
+    let source = raw && typeof raw === 'object' ? raw : {};
+    if (source.ok === false) {
+      const detail = source.error && (source.error.message || source.error);
+      throw new Error(string_(detail) || string_(source.message) || 'Member engagement could not be loaded.');
+    }
+    if (source.data && typeof source.data === 'object') source = source.data;
+    if (source.bundle && typeof source.bundle === 'object') source = source.bundle;
+
+    const rawMembers = Array.isArray(source.members)
+      ? source.members
+      : (Array.isArray(source.items) ? source.items : []);
+    const seen = new Set();
+    const members = [];
+    rawMembers.forEach((entry, index) => {
+      const member = normalizeMember_(entry, index);
+      if (member.id && seen.has(member.id)) return;
+      if (member.id) seen.add(member.id);
+      members.push(member);
+    });
+    const derived = {
+      total: members.length,
+      active: members.filter(member => member.status === 'active' || member.status === 'recent').length,
+      atRisk: members.filter(member => member.status === 'at-risk').length,
+      inactive: members.filter(member => member.status === 'inactive' || member.status === 'never').length,
+      inviteEligible: members.filter(member => member.inviteEligible).length,
+      boostEligible: members.filter(member => member.boostEligible).length
+    };
+    const rawSummary = source.summary && typeof source.summary === 'object' ? source.summary : {};
+
+    return {
+      serverNow: normalizeIsoLike_(firstDefined_(source, ['serverNow', 'generatedAt', 'now'], '')) || new Date().toISOString(),
+      rules: normalizeRules_(firstDefined_(source, ['rules', 'thresholds'], {})),
+      summary: {
+        total: normalizedSummaryValue_(rawSummary, ['total', 'totalCount', 'totalMembers'], derived.total),
+        active: normalizedSummaryValue_(rawSummary, ['active', 'activeCount'], derived.active),
+        atRisk: normalizedSummaryValue_(rawSummary, ['atRisk', 'atRiskCount', 'needsAttention'], derived.atRisk),
+        inactive: normalizedSummaryValue_(rawSummary, ['inactive', 'inactiveCount'], derived.inactive),
+        inviteEligible: normalizedSummaryValue_(rawSummary, ['inviteEligible', 'inviteEligibleCount'], derived.inviteEligible),
+        boostEligible: normalizedSummaryValue_(rawSummary, ['boostEligible', 'boostEligibleCount'], derived.boostEligible)
+      },
+      emailTemplate: normalizeTemplate_(firstDefined_(source, ['emailTemplate', 'inviteTemplate', 'template'], {})),
+      mail: normalizeMail_(firstDefined_(source, ['mail', 'mailer', 'email'], {})),
+      members,
+      raw: source
+    };
+  }
+
+  function toast_(message, type) {
+    if (typeof window.safeToast === 'function') window.safeToast(message, type || 'info');
+  }
+
+  function errorMessage_(error, fallback) {
+    return string_(error && error.message) || string_(error) || fallback;
+  }
+
+  function setStatus_(message, kind) {
+    const element = byId_('adminEngagementStatus');
+    if (!element) return;
+    element.textContent = message || '';
+    element.dataset.state = kind || '';
+    if (!element.hasAttribute('role')) element.setAttribute('role', 'status');
+    if (!element.hasAttribute('aria-live')) element.setAttribute('aria-live', 'polite');
+    element.setAttribute('aria-atomic', 'true');
+  }
+
+  function sectionIsActive_() {
+    const section = byId_('admin-engagement');
+    if (!section) return false;
+    return section.classList.contains('active') && !section.hidden;
+  }
+
+  function setTableBusy_(busy) {
+    const body = byId_('adminEngagementBody');
+    const wrap = byId_('adminEngagementTableWrap');
+    if (body) body.setAttribute('aria-busy', busy ? 'true' : 'false');
+    if (wrap) wrap.setAttribute('aria-busy', busy ? 'true' : 'false');
+    const refresh = byId_('adminEngagementRefreshBtn');
+    if (refresh) {
+      refresh.disabled = !!busy;
+      refresh.setAttribute('aria-busy', busy ? 'true' : 'false');
+    }
+  }
+
+  function setTextIfPresent_(id, value) {
+    const element = byId_(id);
+    if (element) element.textContent = String(value == null ? '' : value);
+  }
+
+  function renderSummary_() {
+    const bundle = state.bundle;
+    const summary = bundle ? bundle.summary : { total: 0, active: 0, atRisk: 0, inactive: 0 };
+    setTextIfPresent_('adminEngagementTotalCount', Number(summary.total || 0).toLocaleString('en-US'));
+    setTextIfPresent_('adminEngagementActiveCount', Number(summary.active || 0).toLocaleString('en-US'));
+    setTextIfPresent_('adminEngagementAtRiskCount', Number(summary.atRisk || 0).toLocaleString('en-US'));
+    setTextIfPresent_('adminEngagementInactiveCount', Number(summary.inactive || 0).toLocaleString('en-US'));
+    const root = byId_('adminEngagementSummary');
+    if (root) root.setAttribute('aria-busy', state.loading ? 'true' : 'false');
+  }
+
+  function renderConfigurationOverview_() {
+    const bundle = state.bundle;
+    const template = bundle ? bundle.emailTemplate : normalizeTemplate_({});
+    const mail = bundle ? bundle.mail : normalizeMail_({});
+    const rules = bundle ? bundle.rules : normalizeRules_({});
+    const configured = !!(string_(template.subject) && string_(template.body));
+
+    setTextIfPresent_('adminEngagementTemplateSubject', configured ? template.subject : 'Not configured');
+    let templateMeta = configured
+      ? `Ready for members inactive at least ${rules.inactiveLoginDays} days. Supports {{name}}, {{appUrl}}, and {{daysInactive}}.`
+      : `Add a subject and message before emailing members inactive at least ${rules.inactiveLoginDays} days.`;
+    if (template.updatedAt) templateMeta += ` Updated ${absoluteDateLabel_(template.updatedAt, false)}.`;
+    if (!rules.rolloutGraceKnown) {
+      templateMeta += ' Invitations without verified activity history are temporarily paused.';
+    } else if (rules.rolloutGraceActive) {
+      const remaining = rules.rolloutGraceDaysRemaining;
+      const endLabel = absoluteDateLabel_(rules.rolloutGraceEndsAt, true);
+      templateMeta += ` Rollout protection keeps members without activity history At risk${remaining == null ? '' : ` for ${remaining} more day${remaining === 1 ? '' : 's'}`}${endLabel ? `, through ${endLabel}` : ''}.`;
+    }
+    setTextIfPresent_('adminEngagementTemplateMeta', templateMeta);
+
+    let quotaLabel = 'Mail service available';
+    if (mail.quotaRemaining != null) {
+      quotaLabel = `${mail.quotaRemaining.toLocaleString('en-US')} send${mail.quotaRemaining === 1 ? '' : 's'} remaining today`;
+    } else if (!mail.available) quotaLabel = mail.reason || 'Mail quota is unavailable';
+    setTextIfPresent_('adminEngagementMailQuota', quotaLabel);
+
+    const range = rules.maxBoostStars > 0
+      ? `${rules.minBoostStars.toLocaleString('en-US')}–${rules.maxBoostStars.toLocaleString('en-US')} Stars per member`
+      : `At least ${rules.minBoostStars.toLocaleString('en-US')} Star${rules.minBoostStars === 1 ? '' : 's'} per member`;
+    const batch = rules.maxBoostBatch > 0
+      ? `, up to ${rules.maxBoostBatch.toLocaleString('en-US')} members per batch.`
+      : '.';
+    setTextIfPresent_(
+      'adminEngagementBoostRule',
+      `Active means a daily check-in within the last ${rules.activeCheckInDays} days. ${range}${batch}`
+    );
+
+    const configure = byId_('adminEngagementConfigureEmailBtn');
+    if (configure) {
+      configure.disabled = state.loading;
+      configure.setAttribute('aria-busy', state.loading ? 'true' : 'false');
+    }
+  }
+
+  function statusMeta_(status) {
+    return ENGAGEMENT_STATUS_META_[normalizeStatus_(status)] || ENGAGEMENT_STATUS_META_.unknown;
+  }
+
+  function groupFilterKey_(member) {
+    const group = member && member.group ? member.group : {};
+    return string_(group.id || group.code || group.name).toLowerCase() || 'unassigned';
+  }
+
+  function populateGroupFilter_() {
+    const select = byId_('adminEngagementGroupFilter');
+    if (!select) return;
+    const current = string_(select.value || state.groupFilter || 'all').toLowerCase() || 'all';
+    const groups = new Map();
+    state.members.forEach(member => {
+      const key = groupFilterKey_(member);
+      if (!groups.has(key)) groups.set(key, member.group.name || 'Unassigned');
+    });
+    select.innerHTML = '';
+    const allOption = document.createElement('option');
+    allOption.value = 'all';
+    allOption.textContent = 'All groups';
+    select.appendChild(allOption);
+    Array.from(groups.entries())
+      .sort((left, right) => left[1].localeCompare(right[1], undefined, { sensitivity: 'base' }))
+      .forEach(([key, label]) => {
+        const option = document.createElement('option');
+        option.value = key;
+        option.textContent = label;
+        select.appendChild(option);
+      });
+    select.value = groups.has(current) || current === 'all' ? current : 'all';
+    state.groupFilter = select.value;
+  }
+
+  function memberMatchesStatus_(member, filter) {
+    const value = string_(filter).toLowerCase().replace(/[\s_]+/g, '-');
+    if (!value || value === 'all') return true;
+    if (value === 'invite-eligible' || value === 'inviteeligible') return member.inviteEligible;
+    if (value === 'boost-eligible' || value === 'boosteligible') return member.boostEligible;
+    if (value === 'eligible') return member.inviteEligible || member.boostEligible;
+    return member.status === normalizeStatus_(value);
+  }
+
+  function visibleMembers_() {
+    const query = string_(state.query).toLowerCase();
+    const statusFilter = state.statusFilter || 'all';
+    const groupFilter = state.groupFilter || 'all';
+    return state.members
+      .filter(member => {
+        if (!memberMatchesStatus_(member, statusFilter)) return false;
+        if (groupFilter !== 'all' && groupFilterKey_(member) !== groupFilter) return false;
+        if (!query) return true;
+        const haystack = [
+          member.name,
+          member.email,
+          member.group && member.group.name,
+          member.group && member.group.code,
+          statusMeta_(member.status).label,
+          member.statusReason,
+          member.lastInviteStatus
+        ].join(' ').toLowerCase();
+        return haystack.includes(query);
+      })
+      .sort((left, right) => left.name.localeCompare(right.name, undefined, { sensitivity: 'base' }));
+  }
+
+  function absoluteDateLabel_(iso, dateOnly) {
+    if (!iso) return '';
+    const date = new Date(iso);
+    if (!Number.isFinite(+date)) return '';
+    try {
+      if (!dateOnly && typeof window.fmtDateTimeShort === 'function') return window.fmtDateTimeShort(iso);
+    } catch (error) {}
+    return date.toLocaleString('en-US', dateOnly
+      ? { month: 'short', day: 'numeric', year: 'numeric' }
+      : { month: 'short', day: 'numeric', year: 'numeric', hour: 'numeric', minute: '2-digit' });
+  }
+
+  function relativeDateLabel_(iso, providedDays, neverLabel) {
+    if (!iso) return neverLabel || 'Not recorded';
+    let days = Number.isFinite(Number(providedDays)) ? Math.max(0, Math.floor(Number(providedDays))) : null;
+    if (days == null) {
+      const then = Date.parse(iso);
+      const now = Date.parse(state.bundle && state.bundle.serverNow || '');
+      if (Number.isFinite(then) && Number.isFinite(now)) days = Math.max(0, Math.floor((now - then) / 86400000));
+    }
+    if (days === 0) return 'Today';
+    if (days === 1) return 'Yesterday';
+    if (days != null) return `${days.toLocaleString('en-US')} days ago`;
+    return absoluteDateLabel_(iso, false) || 'Recorded';
+  }
+
+  function timeHtml_(iso, daysAgo, neverLabel, dateOnly) {
+    if (!iso) return `<span class="engagement-date-empty">${escapeHtmlLocal_(neverLabel || 'Not recorded')}</span>`;
+    const label = relativeDateLabel_(iso, daysAgo, neverLabel);
+    const title = absoluteDateLabel_(iso, !!dateOnly);
+    return `<time datetime="${escapeAttrLocal_(iso)}" title="${escapeAttrLocal_(title)}">${escapeHtmlLocal_(label)}</time>`;
+  }
+
+  function memberAvatarHtml_(member) {
+    const initialsText = initialsLocal_(member.name, member.email);
+    const image = member.picture
+      ? `<img class="engagement-member-avatar-image" src="${escapeAttrLocal_(member.picture)}" alt="" data-engagement-avatar-image>`
+      : '';
+    return `
+      <span class="engagement-member-avatar" aria-hidden="true">
+        <span class="engagement-member-avatar-fallback">${escapeHtmlLocal_(initialsText)}</span>
+        ${image}
+      </span>
+    `;
+  }
+
+  function renderEligibility_(member) {
+    const labels = [];
+    if (member.inviteEligible) labels.push('<span class="engagement-eligibility is-invite">Invite eligible</span>');
+    if (member.boostEligible) labels.push('<span class="engagement-eligibility is-boost">Boost eligible</span>');
+    return labels.length ? `<div class="engagement-eligibility-list">${labels.join('')}</div>` : '';
+  }
+
+  function renderMemberRow_(member, index) {
+    const meta = statusMeta_(member.status);
+    const actionable = !!(member.id && (member.inviteEligible || member.boostEligible));
+    const selected = !!(actionable && state.selectedIds.has(member.id));
+    const disabled = !actionable;
+    const checkboxId = `adminEngagementMember_${index}`;
+    const disabledReason = !member.id
+      ? 'Missing a stable member ID.'
+      : (member.statusReason || 'No engagement action is currently available.');
+    const checkboxLabel = disabled
+      ? `${member.name} cannot be selected. ${disabledReason}`
+      : `Select ${member.name}`;
+    const email = member.email
+      ? `<span class="engagement-member-email">${escapeHtmlLocal_(member.email)}</span>`
+      : '<span class="engagement-member-email is-missing">No email address</span>';
+    const statusReason = member.statusReason
+      ? `<small class="engagement-status-reason">${escapeHtmlLocal_(member.statusReason)}</small>`
+      : '';
+    const inviteMeta = member.lastInviteAt
+      ? `<small class="engagement-invite-meta">Last invite: ${timeHtml_(member.lastInviteAt, null, '', false)}${member.lastInviteStatus ? ` · ${escapeHtmlLocal_(member.lastInviteStatus)}` : ''}</small>`
+      : '';
+
+    return `
+      <tr class="engagement-member-row${selected ? ' is-selected' : ''}" data-member-id="${escapeAttrLocal_(member.id)}">
+        <td class="engagement-select-cell">
+          <label class="engagement-row-select-target${disabled ? ' is-disabled' : ''}" title="${escapeAttrLocal_(checkboxLabel)}">
+            <input type="checkbox"
+                   id="${checkboxId}"
+                   class="engagement-member-select engagement-row-checkbox"
+                   data-member-id="${escapeAttrLocal_(member.id)}"
+                   aria-label="${escapeAttrLocal_(checkboxLabel)}"
+                   ${selected ? 'checked' : ''}
+                   ${disabled ? 'disabled' : ''}>
+          </label>
+        </td>
+        <td>
+          <div class="engagement-member-cell">
+            ${memberAvatarHtml_(member)}
+            <span class="engagement-member-copy">
+              <strong class="engagement-member-name">${escapeHtmlLocal_(member.name)}</strong>
+              ${email}
+            </span>
+          </div>
+        </td>
+        <td><span class="engagement-group-chip">${escapeHtmlLocal_(member.group.name || 'Unassigned')}</span></td>
+        <td>
+          <span class="engagement-status ${meta.className}">
+            <i class="fa-solid ${meta.icon}" aria-hidden="true"></i>
+            <span>${escapeHtmlLocal_(meta.label)}</span>
+          </span>
+          ${statusReason}
+          ${renderEligibility_(member)}
+          ${inviteMeta}
+        </td>
+        <td>${timeHtml_(member.lastLoginAt, member.loginDaysAgo, 'Not recorded', false)}</td>
+        <td>${timeHtml_(member.lastCheckInDate, member.checkInDaysAgo, 'No check-in', true)}</td>
+        <td><span class="engagement-stars-value"><i class="fa-solid fa-star" aria-hidden="true"></i>${Number(member.availableStars || 0).toLocaleString('en-US')}</span></td>
+      </tr>
+    `;
+  }
+
+  function wireAvatarFallbacks_() {
+    const body = byId_('adminEngagementBody');
+    if (!body) return;
+    body.querySelectorAll('[data-engagement-avatar-image]').forEach(image => {
+      image.addEventListener('error', () => image.remove(), { once: true });
+    });
+  }
+
+  function renderTableMessage_(message, options) {
+    const body = byId_('adminEngagementBody');
+    if (!body) return;
+    const settings = options || {};
+    const wrap = byId_('adminEngagementTableWrap');
+    const empty = byId_('adminEngagementEmpty');
+    if (wrap) wrap.hidden = false;
+    if (empty) empty.hidden = true;
+    const retry = settings.retry
+      ? '<button type="button" class="toolbar-btn toolbar-btn-ghost" data-engagement-action="retry">Try again</button>'
+      : '';
+    body.innerHTML = `
+      <tr class="engagement-table-message-row">
+        <td colspan="${ENGAGEMENT_COLUMNS_}">
+          <div class="engagement-table-message${settings.error ? ' is-error' : ''}">
+            <span>${escapeHtmlLocal_(message)}</span>
+            ${retry}
+          </div>
+        </td>
+      </tr>
+    `;
+  }
+
+  function renderEngagementTable_() {
+    const body = byId_('adminEngagementBody');
+    if (!body) return;
+    if (!state.loaded && state.loading) {
+      renderTableMessage_('Loading member engagement…');
+      syncSelectionUi_([]);
+      return;
+    }
+    const visible = visibleMembers_();
+    if (!visible.length) {
+      const wrap = byId_('adminEngagementTableWrap');
+      const empty = byId_('adminEngagementEmpty');
+      body.innerHTML = '';
+      if (wrap) wrap.hidden = true;
+      if (empty) {
+        empty.hidden = false;
+        const heading = empty.querySelector('h4');
+        const copy = empty.querySelector('p');
+        if (heading) heading.textContent = state.members.length ? 'No members match these filters' : 'No members are available';
+        if (copy) copy.textContent = state.members.length
+          ? 'Try a different status, group, or search term.'
+          : 'Member engagement records will appear here when available.';
+      }
+      syncSelectionUi_(visible);
+      updateShowingText_(visible.length);
+      return;
+    }
+    const wrap = byId_('adminEngagementTableWrap');
+    const empty = byId_('adminEngagementEmpty');
+    if (wrap) wrap.hidden = false;
+    if (empty) empty.hidden = true;
+    body.innerHTML = visible.map(renderMemberRow_).join('');
+    wireAvatarFallbacks_();
+    syncSelectionUi_(visible);
+    updateShowingText_(visible.length);
+  }
+
+  function updateShowingText_(visibleCount) {
+    const showing = byId_('adminEngagementShowingText');
+    if (showing) {
+      showing.textContent = `Showing ${Number(visibleCount || 0).toLocaleString('en-US')} of ${state.members.length.toLocaleString('en-US')} members`;
+    }
+    const pagination = byId_('adminEngagementPagination');
+    if (pagination) pagination.innerHTML = '';
+  }
+
+  function selectedMembers_() {
+    return Array.from(state.selectedIds)
+      .map(id => state.memberById.get(id))
+      .filter(Boolean);
+  }
+
+  function eligibleSelectedMembers_(action) {
+    return selectedMembers_().filter(member => action === 'email' ? member.inviteEligible : member.boostEligible);
+  }
+
+  function batchLimitFor_(action) {
+    const rules = state.bundle && state.bundle.rules;
+    if (!rules) return 0;
+    return action === 'email' ? Number(rules.maxInviteBatch || 0) : Number(rules.maxBoostBatch || 0);
+  }
+
+  function mailAvailable_() {
+    if (!state.bundle || !state.bundle.mail) return true;
+    const mail = state.bundle.mail;
+    return mail.available !== false && mail.quotaRemaining !== 0;
+  }
+
+  function emailCapacityError_(recipientCount) {
+    const count = Math.max(0, Number(recipientCount || 0));
+    const mail = state.bundle && state.bundle.mail;
+    const limit = batchLimitFor_('email');
+    if (!mailAvailable_()) {
+      return mail && mail.reason || 'Invitation email delivery is currently unavailable.';
+    }
+    if (limit > 0 && count > limit) return `Select no more than ${limit} invitation recipients at a time.`;
+    if (mail && mail.quotaRemaining != null && count > mail.quotaRemaining) {
+      return `Only ${mail.quotaRemaining} invitation email send${mail.quotaRemaining === 1 ? '' : 's'} remain today. Reduce the selection.`;
+    }
+    return '';
+  }
+
+  function syncSelectionUi_(visible) {
+    const rows = Array.isArray(visible) ? visible : visibleMembers_();
+    const selectableVisible = rows.filter(member => member.id && (member.inviteEligible || member.boostEligible));
+    const selectedVisible = selectableVisible.filter(member => state.selectedIds.has(member.id));
+    const selectAll = byId_('adminEngagementSelectVisible');
+    if (selectAll) {
+      selectAll.disabled = selectableVisible.length === 0;
+      selectAll.checked = selectableVisible.length > 0 && selectedVisible.length === selectableVisible.length;
+      selectAll.indeterminate = selectedVisible.length > 0 && selectedVisible.length < selectableVisible.length;
+      selectAll.setAttribute('aria-checked', selectAll.indeterminate ? 'mixed' : (selectAll.checked ? 'true' : 'false'));
+      selectAll.setAttribute('aria-label', `Select all ${selectableVisible.length} actionable members currently shown`);
+    }
+
+    const selected = selectedMembers_();
+    const emailMembers = selected.filter(member => member.inviteEligible);
+    const boostMembers = selected.filter(member => member.boostEligible);
+    const hiddenCount = selected.filter(member => !rows.some(row => row.id === member.id)).length;
+    const count = byId_('adminEngagementSelectionCount');
+    if (count) {
+      const message = `${selected.length} selected${hiddenCount ? `, ${hiddenCount} hidden by filters` : ''}`;
+      if (count.textContent !== message) count.textContent = message;
+      if (!count.hasAttribute('role')) count.setAttribute('role', 'status');
+      if (!count.hasAttribute('aria-live')) count.setAttribute('aria-live', 'polite');
+      count.setAttribute('aria-atomic', 'true');
+    }
+
+    const bar = byId_('adminEngagementBulkBar');
+    if (bar) bar.hidden = selected.length === 0;
+    const clear = byId_('adminEngagementClearSelectionBtn');
+    if (clear) clear.disabled = selected.length === 0 || !!state.mutationPromise;
+
+    const emailAction = syncActionButton_(byId_('adminEngagementEmailBtn'), 'email', emailMembers, selected.length);
+    const boostAction = syncActionButton_(byId_('adminEngagementBoostBtn'), 'boost', boostMembers, selected.length);
+    const actionHelp = byId_('adminEngagementActionHelp');
+    if (actionHelp) {
+      const notes = [];
+      if (emailAction && emailAction.unavailable && emailMembers.length) {
+        notes.push('Email delivery is currently unavailable.');
+      } else if (emailAction && emailAction.overMailQuota) {
+        notes.push(`Email capacity is limited to ${emailAction.mailQuota} remaining send${emailAction.mailQuota === 1 ? '' : 's'} today.`);
+      } else if (emailAction && emailAction.overLimit) {
+        notes.push(`Email batches are limited to ${emailAction.limit} members.`);
+      } else if (selected.length && !emailMembers.length) {
+        notes.push('No selected members are currently invitation-eligible.');
+      }
+      if (boostAction && boostAction.overLimit) {
+        notes.push(`Stars boost batches are limited to ${boostAction.limit} members.`);
+      } else if (selected.length && !boostMembers.length) {
+        notes.push('No selected members are currently boost-eligible.');
+      }
+      actionHelp.textContent = notes.join(' ');
+      actionHelp.hidden = notes.length === 0;
+    }
+  }
+
+  function syncActionButton_(button, action, eligible, totalSelected) {
+    if (!button) return null;
+    const limit = batchLimitFor_(action);
+    const overLimit = limit > 0 && eligible.length > limit;
+    const mailQuota = action === 'email' && state.bundle && state.bundle.mail
+      ? state.bundle.mail.quotaRemaining
+      : null;
+    const overMailQuota = action === 'email' && mailQuota != null && eligible.length > mailQuota;
+    const unavailable = action === 'email' && !mailAvailable_();
+    button.disabled = eligible.length === 0 || overLimit || overMailQuota || unavailable || !!state.mutationPromise;
+    const noun = action === 'email' ? 'invitation email' : 'Stars boost';
+    const excluded = Math.max(0, Number(totalSelected || 0) - eligible.length);
+    let reason = `${noun} for ${eligible.length} eligible selected member${eligible.length === 1 ? '' : 's'}`;
+    if (excluded) reason += `; ${excluded} selected member${excluded === 1 ? ' is' : 's are'} not eligible`;
+    if (overLimit) reason += `; maximum batch is ${limit}`;
+    if (overMailQuota) reason += `; only ${mailQuota} daily email send${mailQuota === 1 ? '' : 's'} remain`;
+    if (unavailable) reason += '; email delivery is unavailable';
+    button.setAttribute('aria-label', reason);
+    button.title = reason;
+    const counter = button.querySelector('[data-engagement-action-count]');
+    if (counter) counter.textContent = String(eligible.length);
+    return { overLimit, overMailQuota, unavailable, limit, mailQuota };
+  }
+
+  function renderAll_() {
+    renderSummary_();
+    renderConfigurationOverview_();
+    populateGroupFilter_();
+    renderEngagementTable_();
+  }
+
+  function applyBundle_(bundle, requestSeq) {
+    const seq = Number(requestSeq || 0);
+    if (seq && seq < Number(state.appliedSeq || 0)) return false;
+    if (seq) state.appliedSeq = seq;
+    state.bundle = bundle;
+    state.members = bundle.members;
+    state.memberById = new Map(bundle.members.filter(member => member.id).map(member => [member.id, member]));
+    state.selectedIds = new Set(Array.from(state.selectedIds).filter(id => {
+      const member = state.memberById.get(id);
+      return !!(member && (member.inviteEligible || member.boostEligible));
+    }));
+    state.loaded = true;
+    state.lastFetchAt = Date.now();
+    if (typeof window.adminMarkFetched_ === 'function') {
+      try { window.adminMarkFetched_('engagement'); } catch (error) {}
+    }
+    renderAll_();
+    return true;
+  }
+
+  function loadAdminEngagement_(options) {
+    const opts = options || {};
+    const force = !!opts.force;
+    const silent = opts.silent !== false;
+    const fresh = state.loaded && (Date.now() - state.lastFetchAt) < Number(state.ttlMs || ENGAGEMENT_TTL_MS_);
+    if (!force && fresh) {
+      renderAll_();
+      return Promise.resolve(state.bundle);
+    }
+    if (!force && state.loadPromise) return state.loadPromise;
+    if (typeof window.gas !== 'function') {
+      const unavailable = new Error('The server connection is unavailable.');
+      if (!silent) toast_(unavailable.message, 'danger');
+      return Promise.reject(unavailable);
+    }
+
+    const epoch = Number(state.sessionEpoch || 0);
+    const requestSeq = ++state.requestSeq;
+    state.loading = true;
+    setTableBusy_(true);
+    renderSummary_();
+    if (!state.loaded) renderEngagementTable_();
+    setStatus_('Loading member engagement…', 'loading');
+
+    const promise = window.gas('starsEngagementAdminBundle')
+      .then(raw => {
+        if (epoch !== Number(state.sessionEpoch || 0)) return null;
+        const bundle = normalizeBundle_(raw);
+        if (!applyBundle_(bundle, requestSeq)) return state.bundle;
+        setStatus_(`${bundle.members.length.toLocaleString('en-US')} members loaded.`, 'success');
+        return bundle;
+      })
+      .catch(error => {
+        if (epoch !== Number(state.sessionEpoch || 0)) return null;
+        if (requestSeq >= Number(state.appliedSeq || 0)) {
+          const message = errorMessage_(error, 'Member engagement could not be loaded.');
+          setStatus_(message, 'error');
+          if (!state.loaded) renderTableMessage_(message, { error: true, retry: true });
+          if (!silent) toast_(message, 'danger');
+        }
+        throw error;
+      })
+      .finally(() => {
+        if (state.loadPromise === promise) {
+          state.loading = false;
+          state.loadPromise = null;
+          setTableBusy_(false);
+          renderSummary_();
+        }
+      });
+    state.loadPromise = promise;
+    return promise;
+  }
+
+  function modalInstance_(kind) {
+    const modalElement = byId_(kind === 'email' ? 'adminEngagementEmailModal' : 'adminEngagementBoostModal');
+    if (!modalElement || !window.bootstrap || !window.bootstrap.Modal) return null;
+    return window.bootstrap.Modal.getOrCreateInstance(modalElement);
+  }
+
+  function setElementHidden_(element, hidden) {
+    if (!element) return;
+    element.hidden = !!hidden;
+    element.setAttribute('aria-hidden', hidden ? 'true' : 'false');
+  }
+
+  function setInlineError_(kind, message, focus) {
+    const element = byId_(kind === 'email' ? 'adminEngagementEmailError' : 'adminEngagementBoostError');
+    if (!element) {
+      if (message) toast_(message, 'warning');
+      return;
+    }
+    element.textContent = message || '';
+    element.hidden = !message;
+    if (message) {
+      element.setAttribute('role', 'alert');
+      element.setAttribute('aria-live', 'assertive');
+      element.setAttribute('aria-atomic', 'true');
+      if (focus) {
+        element.tabIndex = -1;
+        element.focus({ preventScroll: false });
+      }
+    }
+  }
+
+  function updateCharacterCounter_(fieldId, counterId) {
+    const field = byId_(fieldId);
+    const counter = byId_(counterId);
+    if (!field || !counter) return;
+    const length = String(field.value || '').length;
+    const maximum = Number(field.maxLength || 0);
+    counter.textContent = maximum > 0 ? `${length}/${maximum}` : String(length);
+  }
+
+  function updateEmailCounters_() {
+    updateCharacterCounter_('adminEngagementEmailSubject', 'adminEngagementEmailSubjectCount');
+    updateCharacterCounter_('adminEngagementEmailBody', 'adminEngagementEmailBodyCount');
+  }
+
+  function updateBoostCounter_() {
+    updateCharacterCounter_('adminEngagementBoostReason', 'adminEngagementBoostReasonCount');
+  }
+
+  function actionMembers_(kind) {
+    const action = kind === 'email' ? state.email : state.boost;
+    return action.recipientIds.map(id => state.memberById.get(id)).filter(Boolean);
+  }
+
+  function recipientSummaryText_(members) {
+    const list = Array.isArray(members) ? members : [];
+    if (!list.length) return 'No recipients selected.';
+    const visibleNames = list.slice(0, 4).map(member => member.name);
+    const remaining = list.length - visibleNames.length;
+    return `${list.length} member${list.length === 1 ? '' : 's'}: ${visibleNames.join(', ')}${remaining > 0 ? `, and ${remaining} more` : ''}`;
+  }
+
+  function renderRecipientSummary_(kind) {
+    const members = actionMembers_(kind);
+    const prefix = kind === 'email' ? 'adminEngagementEmail' : 'adminEngagementBoost';
+    const text = kind === 'email' && state.email.mode === 'configuration'
+      ? 'Template configuration only. No recipients will be emailed.'
+      : recipientSummaryText_(members);
+    setTextIfPresent_(`${prefix}Recipients`, text);
+    setTextIfPresent_(`${prefix}ReviewRecipients`, text);
+  }
+
+  function setModalBusy_(kind, busy) {
+    const isEmail = kind === 'email';
+    const action = isEmail ? state.email : state.boost;
+    action.busy = !!busy;
+    const modal = byId_(isEmail ? 'adminEngagementEmailModal' : 'adminEngagementBoostModal');
+    const form = byId_(isEmail ? 'adminEngagementEmailForm' : 'adminEngagementBoostForm');
+    if (modal) modal.setAttribute('aria-busy', busy ? 'true' : 'false');
+    if (form) form.setAttribute('aria-busy', busy ? 'true' : 'false');
+
+    const ids = isEmail
+      ? [
+          'adminEngagementEmailSubject',
+          'adminEngagementEmailBody',
+          'adminEngagementEmailSaveTemplateBtn',
+          'adminEngagementEmailReviewBtn',
+          'adminEngagementEmailBackBtn',
+          'adminEngagementEmailSendBtn'
+        ]
+      : [
+          'adminEngagementBoostAmount',
+          'adminEngagementBoostReason',
+          'adminEngagementBoostAcknowledge',
+          'adminEngagementBoostReviewBtn',
+          'adminEngagementBoostBackBtn',
+          'adminEngagementBoostConfirmBtn'
+        ];
+    ids.forEach(id => {
+      const element = byId_(id);
+      if (element) element.disabled = !!busy;
+    });
+    if (modal) {
+      modal.querySelectorAll('[data-bs-dismiss="modal"], .btn-close').forEach(button => {
+        button.disabled = !!busy;
+        button.setAttribute('aria-disabled', busy ? 'true' : 'false');
+      });
+    }
+    if (!busy && isEmail) syncEmailModeControls_();
+    if (!busy && !isEmail) syncBoostConfirmButton_();
+    syncSelectionUi_();
+  }
+
+  function setActionStep_(kind, step, focusTarget) {
+    const isEmail = kind === 'email';
+    const action = isEmail ? state.email : state.boost;
+    action.step = step === 'review' ? 'review' : 'compose';
+    const prefix = isEmail ? 'adminEngagementEmail' : 'adminEngagementBoost';
+    const compose = action.step === 'compose';
+    setElementHidden_(byId_(`${prefix}ComposeStep`), !compose);
+    setElementHidden_(byId_(`${prefix}ReviewStep`), compose);
+    setElementHidden_(byId_(`${prefix}ComposeActions`), !compose);
+    setElementHidden_(byId_(`${prefix}ReviewActions`), compose);
+
+    const reviewButton = byId_(`${prefix}ReviewBtn`);
+    const backButton = byId_(`${prefix}BackBtn`);
+    const finalButton = byId_(isEmail ? 'adminEngagementEmailSendBtn' : 'adminEngagementBoostConfirmBtn');
+    if (!byId_(`${prefix}ComposeActions`) && reviewButton) setElementHidden_(reviewButton, !compose);
+    if (!byId_(`${prefix}ReviewActions`)) {
+      setElementHidden_(backButton, compose);
+      setElementHidden_(finalButton, compose);
+    }
+
+    if (isEmail) {
+      const subject = byId_('adminEngagementEmailSubject');
+      const body = byId_('adminEngagementEmailBody');
+      if (!byId_('adminEngagementEmailComposeStep')) {
+        if (subject) subject.readOnly = !compose;
+        if (body) body.readOnly = !compose;
+      }
+      syncEmailModeControls_();
+    } else {
+      const amount = byId_('adminEngagementBoostAmount');
+      const reason = byId_('adminEngagementBoostReason');
+      if (!byId_('adminEngagementBoostComposeStep')) {
+        if (amount) amount.readOnly = !compose;
+        if (reason) reason.readOnly = !compose;
+      }
+      const acknowledge = byId_('adminEngagementBoostAcknowledge');
+      if (acknowledge && action.step === 'review') acknowledge.checked = false;
+      syncBoostConfirmButton_();
+    }
+
+    const target = focusTarget || (compose
+      ? byId_(isEmail ? 'adminEngagementEmailSubject' : 'adminEngagementBoostAmount')
+      : byId_(isEmail ? 'adminEngagementEmailSendBtn' : 'adminEngagementBoostAcknowledge'));
+    if (target) setTimeout(() => target.focus({ preventScroll: false }), 0);
+  }
+
+  function updateBoostTotal_() {
+    const amountField = byId_('adminEngagementBoostAmount');
+    const stars = Math.max(0, finiteNumber_(amountField && amountField.value, 0));
+    const count = actionMembers_('boost').length;
+    const total = stars * count;
+    const label = `${count.toLocaleString('en-US')} member${count === 1 ? '' : 's'} × ${stars.toLocaleString('en-US')} Stars = ${Number.isFinite(total) ? total.toLocaleString('en-US') : '—'} total Stars`;
+    setTextIfPresent_('adminEngagementBoostTotal', label);
+    return { stars, count, total, label };
+  }
+
+  function syncBoostConfirmButton_() {
+    const acknowledge = byId_('adminEngagementBoostAcknowledge');
+    const confirm = byId_('adminEngagementBoostConfirmBtn');
+    if (!confirm) return;
+    const reviewed = state.boost.step === 'review';
+    confirm.disabled = state.boost.busy || !reviewed || !!(acknowledge && !acknowledge.checked);
+    confirm.setAttribute('aria-disabled', confirm.disabled ? 'true' : 'false');
+  }
+
+  function syncEmailModeControls_() {
+    const configurationOnly = state.email.mode === 'configuration';
+    const capacityError = configurationOnly ? '' : emailCapacityError_(actionMembers_('email').length);
+    const reviewButton = byId_('adminEngagementEmailReviewBtn');
+    const sendButton = byId_('adminEngagementEmailSendBtn');
+    if (reviewButton) {
+      reviewButton.hidden = configurationOnly;
+      reviewButton.disabled = state.email.busy || configurationOnly || !!capacityError;
+      reviewButton.setAttribute('aria-disabled', reviewButton.disabled ? 'true' : 'false');
+      reviewButton.title = capacityError;
+    }
+    if (sendButton) {
+      sendButton.hidden = configurationOnly || state.email.step !== 'review';
+      sendButton.disabled = state.email.busy || configurationOnly || state.email.step !== 'review' || !!capacityError;
+      sendButton.setAttribute('aria-disabled', sendButton.disabled ? 'true' : 'false');
+      sendButton.title = capacityError;
+    }
+  }
+
+  function openEmailModal_(trigger, options) {
+    const configureOnly = !!(options && options.configureOnly);
+    const recipients = configureOnly ? [] : eligibleSelectedMembers_('email');
+    const limit = batchLimitFor_('email');
+    const mailQuota = state.bundle && state.bundle.mail ? state.bundle.mail.quotaRemaining : null;
+    if (!configureOnly && !recipients.length) {
+      toast_('Select at least one invitation-eligible member.', 'warning');
+      return;
+    }
+    if (!configureOnly && limit > 0 && recipients.length > limit) {
+      toast_(`Select no more than ${limit} invitation recipients at a time.`, 'warning');
+      return;
+    }
+    if (!configureOnly && mailQuota != null && recipients.length > mailQuota) {
+      toast_(`Only ${mailQuota} invitation email send${mailQuota === 1 ? '' : 's'} remain today. Reduce the selection.`, 'warning');
+      return;
+    }
+    if (!configureOnly && !mailAvailable_()) {
+      const reason = state.bundle && state.bundle.mail && state.bundle.mail.reason;
+      toast_(reason || 'Invitation email delivery is currently unavailable.', 'warning');
+      return;
+    }
+    const modal = modalInstance_('email');
+    if (!modal) {
+      toast_('The invitation email dialog is unavailable.', 'danger');
+      return;
+    }
+
+    const template = state.bundle ? state.bundle.emailTemplate : { subject: '', body: '' };
+    const composeDraft = state.email.composeDraft;
+    state.email.mode = configureOnly ? 'configuration' : 'action';
+    state.email.recipientIds = recipients.map(member => member.id);
+    state.email.trigger = trigger || document.activeElement;
+    state.email.draft = null;
+    const subject = byId_('adminEngagementEmailSubject');
+    const body = byId_('adminEngagementEmailBody');
+    if (subject) subject.value = composeDraft ? composeDraft.subject : template.subject;
+    if (body) body.value = composeDraft ? composeDraft.body : template.body;
+    if (subject) subject.title = 'Supported placeholders: {{name}}, {{appUrl}}, {{daysInactive}}';
+    if (body) body.title = 'Supported placeholders: {{name}}, {{appUrl}}, {{daysInactive}}';
+    const modalElement = byId_('adminEngagementEmailModal');
+    if (modalElement) modalElement.dataset.mode = configureOnly ? 'configuration' : 'send';
+    renderRecipientSummary_('email');
+    updateEmailCounters_();
+    setInlineError_('email', '');
+    setActionStep_('email', 'compose');
+    syncEmailModeControls_();
+    modal.show();
+  }
+
+  function openBoostModal_(trigger) {
+    const recipients = eligibleSelectedMembers_('boost');
+    const limit = batchLimitFor_('boost');
+    if (!recipients.length) {
+      toast_('Select at least one boost-eligible member.', 'warning');
+      return;
+    }
+    if (limit > 0 && recipients.length > limit) {
+      toast_(`Select no more than ${limit} Stars boost recipients at a time.`, 'warning');
+      return;
+    }
+    const modal = modalInstance_('boost');
+    if (!modal) {
+      toast_('The Stars boost dialog is unavailable.', 'danger');
+      return;
+    }
+
+    const rules = state.bundle ? state.bundle.rules : normalizeRules_({});
+    const composeDraft = state.boost.composeDraft;
+    state.boost.recipientIds = recipients.map(member => member.id);
+    state.boost.trigger = trigger || document.activeElement;
+    state.boost.draft = null;
+    const amount = byId_('adminEngagementBoostAmount');
+    const reason = byId_('adminEngagementBoostReason');
+    if (amount) {
+      amount.min = String(rules.minBoostStars || 1);
+      if (rules.maxBoostStars > 0) amount.max = String(rules.maxBoostStars);
+      else amount.removeAttribute('max');
+      amount.step = '1';
+      amount.value = String(composeDraft ? composeDraft.stars : rules.defaultBoostStars || rules.minBoostStars || 1);
+    }
+    if (reason) reason.value = composeDraft ? composeDraft.reason : '';
+    renderRecipientSummary_('boost');
+    updateBoostCounter_();
+    updateBoostTotal_();
+    setInlineError_('boost', '');
+    setActionStep_('boost', 'compose');
+    modal.show();
+  }
+
+  function reviewEmail_() {
+    if (state.email.mode === 'configuration') {
+      setInlineError_('email', 'Choose Save template to keep these changes. Sending requires selected eligible members.', true);
+      return false;
+    }
+    const subject = byId_('adminEngagementEmailSubject');
+    const body = byId_('adminEngagementEmailBody');
+    const form = byId_('adminEngagementEmailForm');
+    setInlineError_('email', '');
+    if (form && typeof form.reportValidity === 'function' && !form.reportValidity()) return false;
+    const subjectValue = String(subject && subject.value || '').trim();
+    const bodyValue = String(body && body.value || '').trim();
+    if (!subjectValue) {
+      setInlineError_('email', 'Email subject is required.');
+      if (subject) subject.focus();
+      return false;
+    }
+    if (!bodyValue) {
+      setInlineError_('email', 'Email body is required.');
+      if (body) body.focus();
+      return false;
+    }
+    const tokenError = emailTemplateTokenError_(subjectValue, bodyValue);
+    if (tokenError) {
+      setInlineError_('email', tokenError, true);
+      return false;
+    }
+    const recipients = actionMembers_('email');
+    if (!recipients.length) {
+      setInlineError_('email', 'No invitation recipients remain selected.', true);
+      return false;
+    }
+    const capacityError = emailCapacityError_(recipients.length);
+    if (capacityError) {
+      setInlineError_('email', capacityError, true);
+      return false;
+    }
+    state.email.draft = { subject: subjectValue, body: bodyValue };
+    state.email.composeDraft = { subject: subjectValue, body: bodyValue };
+    renderRecipientSummary_('email');
+    setTextIfPresent_('adminEngagementEmailReviewSubject', subjectValue);
+    setTextIfPresent_('adminEngagementEmailReviewBody', bodyValue);
+    setActionStep_('email', 'review');
+    return true;
+  }
+
+  function validateBoostDraft_() {
+    const amount = byId_('adminEngagementBoostAmount');
+    const reason = byId_('adminEngagementBoostReason');
+    const form = byId_('adminEngagementBoostForm');
+    setInlineError_('boost', '');
+    if (form && typeof form.reportValidity === 'function' && !form.reportValidity()) return null;
+    const stars = Number(amount && amount.value);
+    const reasonValue = String(reason && reason.value || '').trim();
+    const rules = state.bundle ? state.bundle.rules : normalizeRules_({});
+    if (!Number.isSafeInteger(stars) || stars < Number(rules.minBoostStars || 1)) {
+      setInlineError_('boost', `Enter a whole-number Stars amount of at least ${Number(rules.minBoostStars || 1)}.`);
+      if (amount) amount.focus();
+      return null;
+    }
+    if (rules.maxBoostStars > 0 && stars > rules.maxBoostStars) {
+      setInlineError_('boost', `The maximum boost is ${rules.maxBoostStars.toLocaleString('en-US')} Stars per member.`);
+      if (amount) amount.focus();
+      return null;
+    }
+    if (!reasonValue) {
+      setInlineError_('boost', 'A reason is required for the Stars ledger.');
+      if (reason) reason.focus();
+      return null;
+    }
+    const recipientCount = actionMembers_('boost').length;
+    const total = recipientCount * stars;
+    if (!recipientCount) {
+      setInlineError_('boost', 'No Stars boost recipients remain selected.', true);
+      return null;
+    }
+    if (!Number.isSafeInteger(total)) {
+      setInlineError_('boost', 'The total Stars amount is too large. Reduce the amount or recipient count.', true);
+      return null;
+    }
+    return { stars, reason: reasonValue, total };
+  }
+
+  function reviewBoost_() {
+    const draft = validateBoostDraft_();
+    if (!draft) return false;
+    state.boost.draft = draft;
+    state.boost.composeDraft = { stars: draft.stars, reason: draft.reason };
+    renderRecipientSummary_('boost');
+    setTextIfPresent_('adminEngagementBoostReviewAmount', `${draft.stars.toLocaleString('en-US')} Stars per member · ${draft.total.toLocaleString('en-US')} total`);
+    setTextIfPresent_('adminEngagementBoostReviewReason', draft.reason);
+    updateBoostTotal_();
+    setActionStep_('boost', 'review');
+    return true;
+  }
+
+  function requestId_() {
+    try {
+      if (window.crypto && typeof window.crypto.randomUUID === 'function') return window.crypto.randomUUID();
+    } catch (error) {}
+    return `eng-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 12)}`;
+  }
+
+  function emailTemplateTokenError_(subject, body) {
+    const allowed = new Set(['name', 'appUrl', 'daysInactive']);
+    const unsupported = new Set();
+    const input = `${String(subject || '')}\n${String(body || '')}`;
+    const pattern = /{{\s*([^{}]+?)\s*}}/g;
+    let match;
+    while ((match = pattern.exec(input))) {
+      const token = String(match[1] || '').trim();
+      if (!allowed.has(token)) unsupported.add(token || '(empty)');
+    }
+    if (!unsupported.size) return '';
+    return `Unsupported placeholder${unsupported.size === 1 ? '' : 's'}: ${Array.from(unsupported).join(', ')}. Use only {{name}}, {{appUrl}}, and {{daysInactive}}.`;
+  }
+
+  function stablePayloadKey_(payload) {
+    const ids = Array.isArray(payload.memberIds) ? payload.memberIds.slice().sort() : [];
+    return JSON.stringify({
+      memberIds: ids,
+      subject: payload.subject || '',
+      body: payload.body || '',
+      stars: payload.stars || 0,
+      reason: payload.reason || ''
+    });
+  }
+
+  function requestIdForPayload_(action, payload) {
+    const key = stablePayloadKey_(payload);
+    if (!action.requestId || action.payloadKey !== key) {
+      action.requestId = requestId_();
+      action.payloadKey = key;
+    }
+    return action.requestId;
+  }
+
+  function unwrapMutationResponse_(raw, fallback) {
+    const source = raw && typeof raw === 'object' ? raw : {};
+    if (source.ok === false) {
+      const detail = source.error && (source.error.message || source.error);
+      throw new Error(string_(detail) || string_(source.message) || fallback);
+    }
+    return source.data && typeof source.data === 'object' ? source.data : source;
+  }
+
+  function memberIdFromOutcome_(entry) {
+    if (typeof entry === 'string' || typeof entry === 'number') return string_(entry);
+    const source = entry && typeof entry === 'object' ? entry : {};
+    const direct = string_(firstDefined_(source, ['memberId', 'id', 'userId', 'uid'], ''));
+    if (direct && state.memberById.has(direct)) return direct;
+    const email = string_(firstDefined_(source, ['email', 'emailAddress'], '')).toLowerCase();
+    if (!email) return direct;
+    const member = state.members.find(item => item.email === email);
+    return member ? member.id : direct;
+  }
+
+  function outcomeDisposition_(entry) {
+    if (!entry || typeof entry !== 'object') return 'unknown';
+    const status = string_(firstDefined_(entry, ['status', 'result', 'state'], '')).toLowerCase().replace(/[\s-]+/g, '_');
+    if (['delivery_unknown', 'granted_audit_pending'].includes(status)) return 'processed-warning';
+    if ([
+      'failed',
+      'error',
+      'ineligible',
+      'invalid',
+      'not_found',
+      'unknown_member',
+      'conflict',
+      'quota_unavailable',
+      'quota_exhausted',
+      'cooldown',
+      'skipped',
+      'rejected'
+    ].includes(status)) return 'failure';
+    if (['sent', 'already_sent', 'granted', 'already_granted', 'success', 'succeeded', 'completed'].includes(status)) {
+      return 'success';
+    }
+    if (entry.ok === false || entry.success === false) return 'failure';
+    return 'unknown';
+  }
+
+  function reconcileMutation_(raw, recipientIds) {
+    const source = unwrapMutationResponse_(raw, 'The engagement action failed.');
+    const intended = new Set((recipientIds || []).map(string_).filter(Boolean));
+    const succeeded = new Set();
+    const failed = new Set();
+    const warnings = new Set();
+    const failureStatuses = {};
+    let hadExplicitOutcomes = false;
+    let hasUnknownOutcome = false;
+
+    const successLists = [source.successIds, source.succeededIds, source.updatedIds, source.sentIds, source.grantedIds];
+    successLists.forEach(list => {
+      if (!Array.isArray(list)) return;
+      hadExplicitOutcomes = true;
+      list.forEach(entry => {
+        const id = memberIdFromOutcome_(entry);
+        if (intended.has(id)) succeeded.add(id);
+      });
+    });
+    const failureLists = [source.failedIds, source.failures, source.failed];
+    failureLists.forEach(list => {
+      if (!Array.isArray(list)) return;
+      hadExplicitOutcomes = true;
+      list.forEach(entry => {
+        const id = memberIdFromOutcome_(entry);
+        if (!intended.has(id)) return;
+        if (!entry || typeof entry !== 'object') {
+          failed.add(id);
+          failureStatuses[id] = 'failed';
+          return;
+        }
+        const disposition = outcomeDisposition_(entry);
+        if (disposition === 'processed-warning') {
+          succeeded.add(id);
+          warnings.add(id);
+        } else if (disposition === 'unknown') {
+          hasUnknownOutcome = true;
+        } else {
+          failed.add(id);
+          failureStatuses[id] = string_(firstDefined_(entry, ['status', 'result', 'state'], 'failed'))
+            .toLowerCase()
+            .replace(/[\s-]+/g, '_');
+        }
+      });
+    });
+
+    const outcomes = firstDefined_(source, ['results', 'outcomes', 'items'], null);
+    if (Array.isArray(outcomes)) {
+      hadExplicitOutcomes = true;
+      outcomes.forEach(entry => {
+        const id = memberIdFromOutcome_(entry);
+        if (!intended.has(id)) return;
+        const disposition = outcomeDisposition_(entry);
+        if (disposition === 'unknown') hasUnknownOutcome = true;
+        else if (disposition === 'failure') {
+          failed.add(id);
+          failureStatuses[id] = string_(firstDefined_(entry, ['status', 'result', 'state'], 'failed'))
+            .toLowerCase()
+            .replace(/[\s-]+/g, '_');
+        }
+        else {
+          succeeded.add(id);
+          if (disposition === 'processed-warning') warnings.add(id);
+        }
+      });
+    }
+
+    failed.forEach(id => succeeded.delete(id));
+    failed.forEach(id => warnings.delete(id));
+    if (!hadExplicitOutcomes || hasUnknownOutcome) {
+      throw new Error('The server returned an incomplete engagement result. Retry to safely reconcile the same request.');
+    }
+    const unresolved = new Set(Array.from(intended).filter(id => !succeeded.has(id) && !failed.has(id)));
+    if (unresolved.size) {
+      throw new Error('The server did not return an outcome for every selected member. Retry to safely reconcile the same request.');
+    }
+
+    const embeddedBundleRaw = source.bundle || source.engagement || source.adminBundle || null;
+    return {
+      source,
+      succeeded: Array.from(succeeded),
+      failed: Array.from(failed),
+      warnings: Array.from(warnings),
+      failureStatuses,
+      embeddedBundleRaw,
+      message: string_(firstDefined_(source, ['message', 'resultMessage'], ''))
+    };
+  }
+
+  function applyEmbeddedMutationBundle_(raw) {
+    if (!raw || typeof raw !== 'object') return false;
+    try {
+      const normalized = normalizeBundle_(raw);
+      const barrier = ++state.requestSeq;
+      return applyBundle_(normalized, barrier);
+    } catch (error) {
+      console.warn('[engagement] Ignoring an invalid embedded bundle.', error);
+      return false;
+    }
+  }
+
+  function applyMutationSelection_(result) {
+    result.succeeded.forEach(id => state.selectedIds.delete(id));
+    result.failed.forEach(id => {
+      if (state.memberById.has(id)) state.selectedIds.add(id);
+    });
+    renderEngagementTable_();
+  }
+
+  function failedMemberNames_(ids) {
+    const names = (ids || []).map(id => state.memberById.get(id)).filter(Boolean).map(member => member.name);
+    if (!names.length) return '';
+    const visible = names.slice(0, 3);
+    return `${visible.join(', ')}${names.length > visible.length ? `, and ${names.length - visible.length} more` : ''}`;
+  }
+
+  function retryableFailureIds_(kind, ids, result) {
+    const nonRetryableStatuses = new Set([
+      'ineligible',
+      'invalid',
+      'not_found',
+      'unknown_member',
+      'conflict',
+      'quota_unavailable',
+      'quota_exhausted',
+      'cooldown',
+      'skipped',
+      'rejected'
+    ]);
+    return (ids || []).filter(id => {
+      const member = state.memberById.get(id);
+      const status = string_(result && result.failureStatuses && result.failureStatuses[id]);
+      return !!(
+        member &&
+        !nonRetryableStatuses.has(status) &&
+        (kind === 'email' ? member.inviteEligible : member.boostEligible)
+      );
+    });
+  }
+
+  function keepRetryableFailuresSelected_(failedIds, retryableIds) {
+    const keep = new Set(retryableIds || []);
+    (failedIds || []).forEach(id => {
+      if (!keep.has(id)) state.selectedIds.delete(id);
+    });
+    renderEngagementTable_();
+  }
+
+  async function refreshAfterMutation_(embeddedBundleRaw, epoch) {
+    if (epoch !== Number(state.sessionEpoch || 0)) return;
+    const applied = applyEmbeddedMutationBundle_(embeddedBundleRaw);
+    if (applied) return;
+    try {
+      await loadAdminEngagement_({ force: true, silent: true });
+    } catch (error) {
+      if (epoch === Number(state.sessionEpoch || 0)) {
+        console.warn('[engagement] Post-mutation refresh failed.', error);
+      }
+    }
+  }
+
+  async function saveInviteTemplate_() {
+    if (state.templatePromise || state.mutationPromise) return state.templatePromise;
+    const subjectField = byId_('adminEngagementEmailSubject');
+    const bodyField = byId_('adminEngagementEmailBody');
+    const subject = String(subjectField && subjectField.value || '').trim();
+    const body = String(bodyField && bodyField.value || '').trim();
+    setInlineError_('email', '');
+    if (!subject) {
+      setInlineError_('email', 'Email subject is required.');
+      if (subjectField) subjectField.focus();
+      return null;
+    }
+    if (!body) {
+      setInlineError_('email', 'Email body is required.');
+      if (bodyField) bodyField.focus();
+      return null;
+    }
+    const tokenError = emailTemplateTokenError_(subject, body);
+    if (tokenError) {
+      setInlineError_('email', tokenError, true);
+      return null;
+    }
+    if (typeof window.gas !== 'function') {
+      setInlineError_('email', 'The server connection is unavailable.', true);
+      return null;
+    }
+
+    const epoch = Number(state.sessionEpoch || 0);
+    setModalBusy_('email', true);
+    const promise = window.gas('starsEngagementSaveInviteTemplate', { subject, body })
+      .then(raw => {
+        if (epoch !== Number(state.sessionEpoch || 0)) return null;
+        const source = unwrapMutationResponse_(raw, 'The invitation template could not be saved.');
+        const nextTemplate = normalizeTemplate_(source.emailTemplate || source.template || { subject, body });
+        if (state.bundle) state.bundle.emailTemplate = nextTemplate;
+        state.email.composeDraft = { subject: nextTemplate.subject, body: nextTemplate.body };
+        if (source.bundle || source.engagement || source.adminBundle) {
+          applyEmbeddedMutationBundle_(source.bundle || source.engagement || source.adminBundle);
+        }
+        renderConfigurationOverview_();
+        toast_('Invitation email template saved.', 'success');
+        return source;
+      })
+      .catch(error => {
+        if (epoch !== Number(state.sessionEpoch || 0)) return null;
+        const message = errorMessage_(error, 'The invitation template could not be saved.');
+        setInlineError_('email', message, true);
+        toast_(message, 'danger');
+        throw error;
+      })
+      .finally(() => {
+        if (state.templatePromise === promise) {
+          state.templatePromise = null;
+          setModalBusy_('email', false);
+        }
+      });
+    state.templatePromise = promise;
+    return promise;
+  }
+
+  async function sendInvites_() {
+    if (state.mutationPromise || state.email.busy) return state.mutationPromise;
+    if (state.email.step !== 'review' || !state.email.draft) {
+      reviewEmail_();
+      return null;
+    }
+    const recipientIds = state.email.recipientIds.slice();
+    if (!recipientIds.length) {
+      setInlineError_('email', 'No invitation recipients remain selected.', true);
+      return null;
+    }
+    const capacityError = emailCapacityError_(recipientIds.length);
+    if (capacityError) {
+      setInlineError_('email', capacityError, true);
+      return null;
+    }
+    const basePayload = {
+      memberIds: recipientIds,
+      subject: state.email.draft.subject,
+      body: state.email.draft.body
+    };
+    const payload = Object.assign({}, basePayload, {
+      requestId: requestIdForPayload_(state.email, basePayload)
+    });
+    const epoch = Number(state.sessionEpoch || 0);
+    setInlineError_('email', '');
+    setModalBusy_('email', true);
+
+    const promise = window.gas('starsEngagementSendInvites', payload)
+      .then(async raw => {
+        if (epoch !== Number(state.sessionEpoch || 0)) return null;
+        const result = reconcileMutation_(raw, recipientIds);
+        applyMutationSelection_(result);
+        await refreshAfterMutation_(result.embeddedBundleRaw, epoch);
+        if (epoch !== Number(state.sessionEpoch || 0)) return null;
+
+        if (result.failed.length) {
+          const retryable = retryableFailureIds_('email', result.failed, result);
+          keepRetryableFailuresSelected_(result.failed, retryable);
+          state.email.recipientIds = retryable;
+          state.email.requestId = '';
+          state.email.payloadKey = '';
+          renderRecipientSummary_('email');
+          const names = failedMemberNames_(result.failed);
+          const warningNote = result.warnings.length
+            ? ` ${result.warnings.length} delivery result${result.warnings.length === 1 ? ' is' : 's are'} uncertain but already processed; do not retry those recipients.`
+            : '';
+          const retryNote = retryable.length
+            ? ` ${retryable.length} remain eligible for a deliberate retry.`
+            : ' None remain eligible for an immediate retry.';
+          const message = `${result.succeeded.length} invitation${result.succeeded.length === 1 ? '' : 's'} processed; ${result.failed.length} could not be sent${names ? ` (${names})` : ''}.${retryNote}${warningNote}`;
+          setInlineError_('email', message, true);
+          setStatus_(message, 'warning');
+          toast_(message, 'warning');
+          if (!retryable.length) {
+            state.email.allowHide = true;
+            modalInstance_('email')?.hide();
+          }
+          return result;
+        }
+
+        state.email.composeDraft = null;
+        state.email.requestId = '';
+        state.email.payloadKey = '';
+        state.email.allowHide = true;
+        modalInstance_('email')?.hide();
+        const warningMessage = result.warnings.length
+          ? `${result.succeeded.length} invitation email${result.succeeded.length === 1 ? '' : 's'} processed; ${result.warnings.length} delivery result${result.warnings.length === 1 ? ' is' : 's are'} uncertain. Those recipients were removed from selection to prevent duplicate email.`
+          : '';
+        const message = warningMessage || result.message || `${result.succeeded.length} invitation email${result.succeeded.length === 1 ? '' : 's'} sent.`;
+        setStatus_(message, warningMessage ? 'warning' : 'success');
+        toast_(message, warningMessage ? 'warning' : 'success');
+        return result;
+      })
+      .catch(error => {
+        if (epoch !== Number(state.sessionEpoch || 0)) return null;
+        const message = errorMessage_(error, 'Invitation emails could not be sent.');
+        setInlineError_('email', `${message} You can retry without creating a duplicate send.`, true);
+        setStatus_(message, 'error');
+        toast_(message, 'danger');
+        throw error;
+      })
+      .finally(() => {
+        if (state.mutationPromise === promise) {
+          state.mutationPromise = null;
+          setModalBusy_('email', false);
+        }
+      });
+    state.mutationPromise = promise;
+    return promise;
+  }
+
+  async function grantBoost_() {
+    if (state.mutationPromise || state.boost.busy) return state.mutationPromise;
+    if (state.boost.step !== 'review' || !state.boost.draft) {
+      reviewBoost_();
+      return null;
+    }
+    const acknowledge = byId_('adminEngagementBoostAcknowledge');
+    if (acknowledge && !acknowledge.checked) {
+      setInlineError_('boost', 'Confirm the total Stars impact before continuing.');
+      acknowledge.focus();
+      return null;
+    }
+    const recipientIds = state.boost.recipientIds.slice();
+    if (!recipientIds.length) {
+      setInlineError_('boost', 'No Stars boost recipients remain selected.', true);
+      return null;
+    }
+    const basePayload = {
+      memberIds: recipientIds,
+      stars: state.boost.draft.stars,
+      reason: state.boost.draft.reason
+    };
+    const payload = Object.assign({}, basePayload, {
+      requestId: requestIdForPayload_(state.boost, basePayload)
+    });
+    const epoch = Number(state.sessionEpoch || 0);
+    setInlineError_('boost', '');
+    setModalBusy_('boost', true);
+
+    const promise = window.gas('starsEngagementGrantBoost', payload)
+      .then(async raw => {
+        if (epoch !== Number(state.sessionEpoch || 0)) return null;
+        const result = reconcileMutation_(raw, recipientIds);
+        applyMutationSelection_(result);
+        await refreshAfterMutation_(result.embeddedBundleRaw, epoch);
+        if (epoch !== Number(state.sessionEpoch || 0)) return null;
+
+        if (result.failed.length) {
+          const retryable = retryableFailureIds_('boost', result.failed, result);
+          keepRetryableFailuresSelected_(result.failed, retryable);
+          state.boost.recipientIds = retryable;
+          state.boost.requestId = '';
+          state.boost.payloadKey = '';
+          renderRecipientSummary_('boost');
+          updateBoostTotal_();
+          if (acknowledge) acknowledge.checked = false;
+          const names = failedMemberNames_(result.failed);
+          const warningNote = result.warnings.length
+            ? ` ${result.warnings.length} grant${result.warnings.length === 1 ? ' is' : 's are'} audit-pending but already processed; do not retry those recipients.`
+            : '';
+          const retryNote = retryable.length
+            ? ` ${retryable.length} remain eligible for a deliberate retry.`
+            : ' None remain eligible for an immediate retry.';
+          const message = `${result.succeeded.length} member${result.succeeded.length === 1 ? '' : 's'} processed; ${result.failed.length} failed${names ? ` (${names})` : ''}.${retryNote}${warningNote}`;
+          setInlineError_('boost', message, true);
+          setStatus_(message, 'warning');
+          toast_(message, 'warning');
+          if (!retryable.length) {
+            state.boost.allowHide = true;
+            modalInstance_('boost')?.hide();
+          }
+          return result;
+        }
+
+        const totals = result.source && result.source.totals && typeof result.source.totals === 'object'
+          ? result.source.totals
+          : {};
+        const newlyGrantedCount = nonNegativeInt_(totals.granted, result.succeeded.length);
+        const alreadyGrantedCount = nonNegativeInt_(totals.alreadyGranted, 0);
+        const total = state.boost.draft.stars * newlyGrantedCount;
+        state.boost.composeDraft = null;
+        state.boost.requestId = '';
+        state.boost.payloadKey = '';
+        state.boost.allowHide = true;
+        modalInstance_('boost')?.hide();
+        const warningMessage = result.warnings.length
+          ? `${result.succeeded.length} Stars grant${result.succeeded.length === 1 ? '' : 's'} processed; ${result.warnings.length} audit record${result.warnings.length === 1 ? ' is' : 's are'} pending. Those members were removed from selection to prevent a duplicate grant.`
+          : '';
+        let successMessage = `${total.toLocaleString('en-US')} Stars added across ${newlyGrantedCount} member${newlyGrantedCount === 1 ? '' : 's'}.`;
+        if (!newlyGrantedCount && alreadyGrantedCount) {
+          successMessage = `No new Stars were added; ${alreadyGrantedCount} selected grant${alreadyGrantedCount === 1 ? ' was' : 's were'} already recorded.`;
+        } else if (alreadyGrantedCount) {
+          successMessage += ` ${alreadyGrantedCount} additional grant${alreadyGrantedCount === 1 ? ' was' : 's were'} already recorded.`;
+        }
+        const message = warningMessage || result.message || successMessage;
+        setStatus_(message, warningMessage ? 'warning' : 'success');
+        toast_(message, warningMessage ? 'warning' : 'success');
+        return result;
+      })
+      .catch(error => {
+        if (epoch !== Number(state.sessionEpoch || 0)) return null;
+        const message = errorMessage_(error, 'The Stars boost could not be completed.');
+        setInlineError_('boost', `${message} You can retry without creating duplicate ledger entries.`, true);
+        setStatus_(message, 'error');
+        toast_(message, 'danger');
+        throw error;
+      })
+      .finally(() => {
+        if (state.mutationPromise === promise) {
+          state.mutationPromise = null;
+          setModalBusy_('boost', false);
+        }
+      });
+    state.mutationPromise = promise;
+    return promise;
+  }
+
+  function refreshFiltersFromDom_() {
+    state.query = String(byId_('adminEngagementSearch')?.value || '').trim();
+    state.statusFilter = string_(byId_('adminEngagementStatusFilter')?.value || 'all').toLowerCase() || 'all';
+    state.groupFilter = string_(byId_('adminEngagementGroupFilter')?.value || 'all').toLowerCase() || 'all';
+  }
+
+  function selectVisibleMembers_(checked) {
+    visibleMembers_().forEach(member => {
+      if (!member.id || (!member.inviteEligible && !member.boostEligible)) return;
+      if (checked) state.selectedIds.add(member.id);
+      else state.selectedIds.delete(member.id);
+    });
+    renderEngagementTable_();
+  }
+
+  function handleTableChange_(event) {
+    const checkbox = event.target && event.target.closest
+      ? event.target.closest('.engagement-member-select[data-member-id]')
+      : null;
+    const body = byId_('adminEngagementBody');
+    if (!checkbox || !body || !body.contains(checkbox)) return;
+    const id = string_(checkbox.dataset.memberId);
+    if (!id || !state.memberById.has(id)) return;
+    if (checkbox.checked) state.selectedIds.add(id);
+    else state.selectedIds.delete(id);
+    const row = checkbox.closest('tr');
+    if (row) row.classList.toggle('is-selected', checkbox.checked);
+    syncSelectionUi_();
+  }
+
+  function handleTableClick_(event) {
+    const action = event.target && event.target.closest
+      ? event.target.closest('[data-engagement-action]')
+      : null;
+    if (!action) return;
+    if (action.dataset.engagementAction === 'retry') {
+      loadAdminEngagement_({ force: true, silent: false }).catch(() => {});
+    }
+  }
+
+  function resetActionAfterHide_(kind) {
+    const previous = kind === 'email' ? state.email : state.boost;
+    const trigger = previous.trigger;
+    const composeDraft = previous.composeDraft;
+    const next = createEngagementActionState_();
+    next.composeDraft = composeDraft;
+    // Keep an unresolved attempt's idempotency key across close/reopen. The
+    // payload fingerprint will replace it automatically if recipients or
+    // content change, and successful/partial responses clear it explicitly.
+    next.requestId = previous.requestId;
+    next.payloadKey = previous.payloadKey;
+    if (kind === 'email') state.email = next;
+    else state.boost = next;
+    setInlineError_(kind, '');
+    if (trigger && document.contains(trigger) && typeof trigger.focus === 'function') {
+      setTimeout(() => trigger.focus({ preventScroll: true }), 0);
+    }
+  }
+
+  function wireModalLifecycle_(kind) {
+    const isEmail = kind === 'email';
+    const modal = byId_(isEmail ? 'adminEngagementEmailModal' : 'adminEngagementBoostModal');
+    if (!modal || modal.dataset.engagementLifecycleWired === 'true') return;
+    modal.dataset.engagementLifecycleWired = 'true';
+    modal.addEventListener('hide.bs.modal', event => {
+      const action = isEmail ? state.email : state.boost;
+      if (action.busy && !action.allowHide) {
+        event.preventDefault();
+        setInlineError_(kind, 'Please wait for the current action to finish.', true);
+      }
+    });
+    modal.addEventListener('hidden.bs.modal', () => resetActionAfterHide_(kind));
+    modal.addEventListener('shown.bs.modal', () => {
+      const action = isEmail ? state.email : state.boost;
+      const target = action.step === 'review'
+        ? byId_(isEmail ? 'adminEngagementEmailSendBtn' : 'adminEngagementBoostAcknowledge')
+        : byId_(isEmail ? 'adminEngagementEmailSubject' : 'adminEngagementBoostAmount');
+      if (target) target.focus({ preventScroll: false });
+    });
+  }
+
+  function wirePanelEvents_() {
+    const search = byId_('adminEngagementSearch');
+    if (search && !search.dataset.engagementWired) {
+      search.dataset.engagementWired = 'true';
+      search.addEventListener('input', () => {
+        if (state.searchTimer) clearTimeout(state.searchTimer);
+        state.searchTimer = setTimeout(() => {
+          state.searchTimer = null;
+          refreshFiltersFromDom_();
+          renderEngagementTable_();
+        }, 150);
+      });
+    }
+
+    ['adminEngagementStatusFilter', 'adminEngagementGroupFilter'].forEach(id => {
+      const field = byId_(id);
+      if (!field || field.dataset.engagementWired) return;
+      field.dataset.engagementWired = 'true';
+      field.addEventListener('change', () => {
+        refreshFiltersFromDom_();
+        renderEngagementTable_();
+      });
+    });
+
+    const refresh = byId_('adminEngagementRefreshBtn');
+    if (refresh && !refresh.dataset.engagementWired) {
+      refresh.dataset.engagementWired = 'true';
+      refresh.addEventListener('click', () => {
+        loadAdminEngagement_({ force: true, silent: false }).catch(() => {});
+      });
+    }
+
+    const selectAll = byId_('adminEngagementSelectVisible');
+    if (selectAll && !selectAll.dataset.engagementWired) {
+      selectAll.dataset.engagementWired = 'true';
+      selectAll.addEventListener('change', () => selectVisibleMembers_(selectAll.checked));
+    }
+
+    const clear = byId_('adminEngagementClearSelectionBtn');
+    if (clear && !clear.dataset.engagementWired) {
+      clear.dataset.engagementWired = 'true';
+      clear.addEventListener('click', () => {
+        state.selectedIds.clear();
+        renderEngagementTable_();
+      });
+    }
+
+    const email = byId_('adminEngagementEmailBtn');
+    if (email && !email.dataset.engagementWired) {
+      email.dataset.engagementWired = 'true';
+      email.addEventListener('click', () => openEmailModal_(email, { configureOnly: false }));
+    }
+
+    const configure = byId_('adminEngagementConfigureEmailBtn');
+    if (configure && !configure.dataset.engagementWired) {
+      configure.dataset.engagementWired = 'true';
+      configure.addEventListener('click', async () => {
+        const epoch = Number(state.sessionEpoch || 0);
+        if (!state.loaded) {
+          try { await loadAdminEngagement_({ force: false, silent: false }); } catch (error) { return; }
+        }
+        let signedIn = !window.XSAuth || typeof window.XSAuth.isSignedIn !== 'function' || window.XSAuth.isSignedIn();
+        if (!signedIn && window.XSAuth && typeof window.XSAuth.getIdToken === 'function') {
+          try {
+            await window.XSAuth.getIdToken();
+            signedIn = typeof window.XSAuth.isSignedIn !== 'function' || window.XSAuth.isSignedIn();
+          } catch (error) {
+            return;
+          }
+        }
+        const sessionChanged = epoch !== Number(state.sessionEpoch || 0);
+        if (sessionChanged || !state.loaded || !sectionIsActive_() || !signedIn) return;
+        openEmailModal_(configure, { configureOnly: true });
+      });
+    }
+
+    const boost = byId_('adminEngagementBoostBtn');
+    if (boost && !boost.dataset.engagementWired) {
+      boost.dataset.engagementWired = 'true';
+      boost.addEventListener('click', () => openBoostModal_(boost));
+    }
+
+    const body = byId_('adminEngagementBody');
+    if (body && !body.dataset.engagementWired) {
+      body.dataset.engagementWired = 'true';
+      body.addEventListener('change', handleTableChange_);
+      body.addEventListener('click', handleTableClick_);
+    }
+  }
+
+  function wireEmailEvents_() {
+    wireModalLifecycle_('email');
+    const subject = byId_('adminEngagementEmailSubject');
+    const body = byId_('adminEngagementEmailBody');
+    [subject, body].forEach(field => {
+      if (!field || field.dataset.engagementWired) return;
+      field.dataset.engagementWired = 'true';
+      field.addEventListener('input', () => {
+        updateEmailCounters_();
+        state.email.composeDraft = {
+          subject: String(subject && subject.value || ''),
+          body: String(body && body.value || '')
+        };
+        state.email.draft = null;
+        setInlineError_('email', '');
+      });
+    });
+
+    const save = byId_('adminEngagementEmailSaveTemplateBtn');
+    if (save && !save.dataset.engagementWired) {
+      save.dataset.engagementWired = 'true';
+      save.addEventListener('click', event => {
+        event.preventDefault();
+        saveInviteTemplate_().catch(() => {});
+      });
+    }
+    const review = byId_('adminEngagementEmailReviewBtn');
+    if (review && !review.dataset.engagementWired) {
+      review.dataset.engagementWired = 'true';
+      review.addEventListener('click', event => {
+        event.preventDefault();
+        reviewEmail_();
+      });
+    }
+    const back = byId_('adminEngagementEmailBackBtn');
+    if (back && !back.dataset.engagementWired) {
+      back.dataset.engagementWired = 'true';
+      back.addEventListener('click', event => {
+        event.preventDefault();
+        setInlineError_('email', '');
+        setActionStep_('email', 'compose');
+      });
+    }
+    const send = byId_('adminEngagementEmailSendBtn');
+    if (send && !send.dataset.engagementWired) {
+      send.dataset.engagementWired = 'true';
+      send.addEventListener('click', event => {
+        event.preventDefault();
+        sendInvites_().catch(() => {});
+      });
+    }
+    const form = byId_('adminEngagementEmailForm');
+    if (form && !form.dataset.engagementWired) {
+      form.dataset.engagementWired = 'true';
+      form.addEventListener('submit', event => {
+        event.preventDefault();
+        if (state.email.mode === 'configuration') saveInviteTemplate_().catch(() => {});
+        else if (state.email.step === 'compose') reviewEmail_();
+        else sendInvites_().catch(() => {});
+      });
+    }
+  }
+
+  function wireBoostEvents_() {
+    wireModalLifecycle_('boost');
+    const amount = byId_('adminEngagementBoostAmount');
+    const reason = byId_('adminEngagementBoostReason');
+    if (amount && !amount.dataset.engagementWired) {
+      amount.dataset.engagementWired = 'true';
+      amount.addEventListener('input', () => {
+        updateBoostTotal_();
+        state.boost.composeDraft = {
+          stars: finiteNumber_(amount.value, 0),
+          reason: String(reason && reason.value || '')
+        };
+        state.boost.draft = null;
+        setInlineError_('boost', '');
+      });
+    }
+    if (reason && !reason.dataset.engagementWired) {
+      reason.dataset.engagementWired = 'true';
+      reason.addEventListener('input', () => {
+        updateBoostCounter_();
+        state.boost.composeDraft = {
+          stars: finiteNumber_(amount && amount.value, 0),
+          reason: String(reason.value || '')
+        };
+        state.boost.draft = null;
+        setInlineError_('boost', '');
+      });
+    }
+    const acknowledge = byId_('adminEngagementBoostAcknowledge');
+    if (acknowledge && !acknowledge.dataset.engagementWired) {
+      acknowledge.dataset.engagementWired = 'true';
+      acknowledge.addEventListener('change', syncBoostConfirmButton_);
+    }
+    const review = byId_('adminEngagementBoostReviewBtn');
+    if (review && !review.dataset.engagementWired) {
+      review.dataset.engagementWired = 'true';
+      review.addEventListener('click', event => {
+        event.preventDefault();
+        reviewBoost_();
+      });
+    }
+    const back = byId_('adminEngagementBoostBackBtn');
+    if (back && !back.dataset.engagementWired) {
+      back.dataset.engagementWired = 'true';
+      back.addEventListener('click', event => {
+        event.preventDefault();
+        setInlineError_('boost', '');
+        setActionStep_('boost', 'compose');
+      });
+    }
+    const confirm = byId_('adminEngagementBoostConfirmBtn');
+    if (confirm && !confirm.dataset.engagementWired) {
+      confirm.dataset.engagementWired = 'true';
+      confirm.addEventListener('click', event => {
+        event.preventDefault();
+        grantBoost_().catch(() => {});
+      });
+    }
+    const form = byId_('adminEngagementBoostForm');
+    if (form && !form.dataset.engagementWired) {
+      form.dataset.engagementWired = 'true';
+      form.addEventListener('submit', event => {
+        event.preventDefault();
+        if (state.boost.step === 'compose') reviewBoost_();
+        else grantBoost_().catch(() => {});
+      });
+    }
+  }
+
+  function wireTabLifecycle_() {
+    const tab = byId_('adminEngagementTabBtn');
+    if (tab && !tab.dataset.engagementWired) {
+      tab.dataset.engagementWired = 'true';
+      tab.addEventListener('click', () => {
+        // Navigation wiring may be registered after this module. Deferring lets it
+        // activate #admin-engagement before the visibility-sensitive load starts.
+        setTimeout(() => {
+          if (sectionIsActive_()) loadAdminEngagement_({ force: false, silent: true }).catch(() => {});
+        }, 0);
+      });
+    }
+    const adminTab = byId_('tabAdminBtn');
+    if (adminTab && !adminTab.dataset.engagementReturnWired) {
+      adminTab.dataset.engagementReturnWired = 'true';
+      adminTab.addEventListener('click', () => {
+        setTimeout(() => {
+          if (sectionIsActive_()) loadAdminEngagement_({ force: false, silent: true }).catch(() => {});
+        }, 0);
+      });
+    }
+    if (sectionIsActive_()) {
+      setTimeout(() => loadAdminEngagement_({ force: false, silent: true }).catch(() => {}), 0);
+    }
+  }
+
+  function wireVisibilityRefresh_() {
+    if (document.documentElement.dataset.engagementVisibilityWired === 'true') return;
+    document.documentElement.dataset.engagementVisibilityWired = 'true';
+    document.addEventListener('visibilitychange', () => {
+      if (document.visibilityState !== 'visible' || !sectionIsActive_()) return;
+      const stale = !state.loaded || (Date.now() - state.lastFetchAt) >= Number(state.ttlMs || ENGAGEMENT_TTL_MS_);
+      if (stale) loadAdminEngagement_({ force: false, silent: true }).catch(() => {});
+    });
+    window.addEventListener('focus', () => {
+      if (!sectionIsActive_()) return;
+      const stale = !state.loaded || (Date.now() - state.lastFetchAt) >= Number(state.ttlMs || ENGAGEMENT_TTL_MS_);
+      if (stale) loadAdminEngagement_({ force: false, silent: true }).catch(() => {});
+    });
+  }
+
+  function initAdminEngagement_() {
+    wirePanelEvents_();
+    wireEmailEvents_();
+    wireBoostEvents_();
+    wireTabLifecycle_();
+    wireVisibilityRefresh_();
+    state.wired = true;
+    renderSummary_();
+    syncSelectionUi_();
+    return state;
+  }
+
+  function resetAdminEngagementState_() {
+    state.sessionEpoch = Number(state.sessionEpoch || 0) + 1;
+    state.requestSeq = Number(state.requestSeq || 0) + 1;
+    state.appliedSeq = state.requestSeq;
+    if (state.searchTimer) clearTimeout(state.searchTimer);
+    state.searchTimer = null;
+    state.bundle = null;
+    state.members = [];
+    state.memberById = new Map();
+    state.loaded = false;
+    state.loading = false;
+    state.loadPromise = null;
+    state.templatePromise = null;
+    state.mutationPromise = null;
+    state.lastFetchAt = 0;
+    state.selectedIds = new Set();
+    state.query = '';
+    state.statusFilter = 'all';
+    state.groupFilter = 'all';
+
+    ['email', 'boost'].forEach(kind => {
+      const current = kind === 'email' ? state.email : state.boost;
+      current.allowHide = true;
+      current.busy = false;
+      const modal = modalInstance_(kind);
+      if (modal) {
+        try { modal.hide(); } catch (error) {}
+      }
+      if (kind === 'email') state.email = createEngagementActionState_();
+      else state.boost = createEngagementActionState_();
+      setModalBusy_(kind, false);
+      setInlineError_(kind, '');
+    });
+
+    const search = byId_('adminEngagementSearch');
+    const status = byId_('adminEngagementStatusFilter');
+    const group = byId_('adminEngagementGroupFilter');
+    if (search) search.value = '';
+    if (status) status.value = 'all';
+    if (group) {
+      group.innerHTML = '<option value="all">All groups</option>';
+      group.value = 'all';
+    }
+    [
+      'adminEngagementEmailSubject',
+      'adminEngagementEmailBody',
+      'adminEngagementBoostReason'
+    ].forEach(id => {
+      const field = byId_(id);
+      if (field) field.value = '';
+    });
+    const boostAmount = byId_('adminEngagementBoostAmount');
+    if (boostAmount) boostAmount.value = '';
+    setTextIfPresent_('adminEngagementTemplateSubject', 'Open Member Engagement to load the template.');
+    setTextIfPresent_('adminEngagementTemplateMeta', 'Configuration not loaded.');
+    setTextIfPresent_('adminEngagementMailQuota', 'Mail capacity not loaded.');
+    setTextIfPresent_('adminEngagementBoostRule', 'Engagement rules not loaded.');
+    setTextIfPresent_('adminEngagementEmailRecipients', 'No recipients selected.');
+    setTextIfPresent_('adminEngagementEmailReviewRecipients', 'No recipients selected.');
+    setTextIfPresent_('adminEngagementEmailReviewSubject', '—');
+    setTextIfPresent_('adminEngagementEmailReviewBody', '—');
+    setTextIfPresent_('adminEngagementBoostRecipients', 'No recipients selected.');
+    setTextIfPresent_('adminEngagementBoostReviewRecipients', 'No recipients selected.');
+    setTextIfPresent_('adminEngagementBoostReviewAmount', '0 Stars');
+    setTextIfPresent_('adminEngagementBoostReviewReason', '—');
+    setTextIfPresent_('adminEngagementBoostTotal', '0 Stars');
+    updateEmailCounters_();
+    updateBoostCounter_();
+    setTableBusy_(false);
+    setStatus_('', '');
+    renderSummary_();
+    renderTableMessage_('Open Member Engagement to load members.');
+    syncSelectionUi_([]);
+  }
+
+  window.initAdminEngagement_ = initAdminEngagement_;
+  window.resetAdminEngagementState_ = resetAdminEngagementState_;
+  window.loadAdminEngagement_ = loadAdminEngagement_;
+
+  if (document.readyState === 'loading') {
+    document.addEventListener('DOMContentLoaded', initAdminEngagement_, { once: true });
+  } else {
+    initAdminEngagement_();
+  }
+})();
+</script>

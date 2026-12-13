@@ -1,0 +1,307 @@
+<style>
+/* ===================================
+    RESPONSIVE STYLES
+    =================================== */
+  @media (max-width: 1200px) {
+    body.page-dashboard .nav-container {
+      max-width: 85%; /* Wider on medium screens */
+    }
+  }
+
+  @media (max-width: 768px) {
+    body.page-dashboard .nav-container {
+      max-width: 95%; /* Almost full width on tablets */
+    }
+    
+    body.page-dashboard #tabs .nav-link {
+      padding: 12px 16px;
+      font-size: 14px;
+    }
+
+    body.page-dashboard .table-container {
+      font-size: 12px;
+    }
+
+    body.page-dashboard .data-table th,
+    body.page-dashboard .data-table td {
+      padding: 10px 8px;
+    }
+
+    body.page-dashboard .podium-container {
+      flex-wrap: wrap;
+      gap: 30px;
+    }
+
+    body.page-dashboard .leaderboard-insights {
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+    }
+
+    body.page-dashboard .podium-place {
+      width: 100%;
+    }
+
+    body.page-dashboard .podium-stand {
+      width: 100%;
+    }
+
+    body.page-dashboard .first-place {
+      order: 1;
+    }
+
+    body.page-dashboard .second-place {
+      order: 2;
+    }
+
+    body.page-dashboard .third-place {
+      order: 3;
+    }
+
+    body.page-dashboard .leaderboard-header {
+      flex-direction: column;
+      align-items: flex-start;
+    }
+  }
+
+  @media (max-width: 480px) {
+    body.page-dashboard .leaderboard-insights {
+      grid-template-columns: 1fr;
+    }
+
+    body.page-dashboard .list-item {
+      align-items: flex-start;
+      flex-wrap: wrap;
+    }
+
+    body.page-dashboard .list-score {
+      margin-left: 56px;
+    }
+
+    body.page-dashboard #tabs {
+      display: grid;
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+      gap: 6px;
+    }
+
+    body.page-dashboard #tabs .nav-item {
+      width: 100%;
+      min-width: unset;
+    }
+
+  }
+
+  @media (max-width: 360px) {
+    body.page-dashboard #tabs {
+      grid-template-columns: 1fr;
+    }
+  }
+
+
+    /* ===================================
+    ADMIN PANEL STYLES
+    =================================== */
+
+  /* Admin tab container */
+  body.page-dashboard #tab-admin {
+    /* display: block; */
+  }
+
+  body.page-dashboard #tab-admin .page-title i {
+    color: #002395;
+  }
+
+  /* Admin header + mini stats */
+  body.page-dashboard .admin-header {
+    display: flex;
+    justify-content: space-between;
+    align-items: flex-start;
+    gap: 16px;
+    margin-bottom: 20px;
+    flex-wrap: wrap;
+  }
+
+  body.page-dashboard .admin-stats-mini {
+    display: flex;
+    gap: 10px;
+    flex-wrap: wrap;
+  }
+
+  body.page-dashboard .mini-stat {
+    display: inline-flex;
+    align-items: center;
+    gap: 8px;
+    padding: 8px 14px;
+    border-radius: 999px;
+    background: #f8fafc;
+    border: 1px solid #e2e8f0;
+    font-size: 13px;
+    font-weight: 600;
+    color: #64748b;
+  }
+
+  body.page-dashboard .mini-stat i {
+    color: #002395;
+  }
+
+  body.page-dashboard .admin-tabs {
+    display: flex;
+    gap: 8px;
+    padding: 8px;
+    background: linear-gradient(180deg, #eef2f7 0%, #f8fafc 100%);
+    border: 1px solid #d5deea;
+    border-radius: 12px;
+    box-shadow: inset 0 1px 2px rgba(15, 23, 42, 0.05);
+    margin-bottom: 10px;  /* REDUCED from 18px */
+    overscroll-behavior-inline: contain;
+    overflow-x: auto;
+    scroll-padding-inline: 8px;
+    scroll-snap-type: x proximity;
+  }
+
+  body.page-dashboard .admin-tabs::-webkit-scrollbar {
+    height: 4px;
+  }
+
+  body.page-dashboard .admin-tabs::-webkit-scrollbar-thumb {
+    background: #cbd5e1;
+    border-radius: 999px;
+  }
+
+  body.page-dashboard .admin-tab-btn {
+    flex: 0 0 auto;
+    min-height: 42px;
+    padding: 9px 38px 9px 14px;
+    border-radius: 10px;
+    border: 1px solid #d6dfeb;
+    background: #ffffff;
+    box-shadow: 0 2px 7px rgba(15, 23, 42, 0.07);
+    font-size: 14px;
+    font-weight: 700;
+    color: #475569;
+    display: inline-flex;
+    align-items: center;
+    gap: 8px;
+    cursor: pointer;
+    position: relative;
+    scroll-snap-align: start;
+    transition: background-color 170ms ease, border-color 170ms ease, box-shadow 170ms ease, color 170ms ease, transform 170ms ease;
+    white-space: nowrap;
+  }
+
+  body.page-dashboard .admin-tab-btn::after {
+    align-items: center;
+    background: #eef2f8;
+    border-radius: 999px;
+    color: #64748b;
+    content: '\203A';
+    display: inline-flex;
+    font-size: 18px;
+    font-weight: 800;
+    height: 22px;
+    justify-content: center;
+    line-height: 1;
+    position: absolute;
+    right: 9px;
+    top: 50%;
+    transform: translateY(-50%);
+    transition: background-color 170ms ease, color 170ms ease, transform 170ms ease;
+    width: 22px;
+  }
+
+  body.page-dashboard .admin-tab-btn i {
+    color: #3157c9;
+    font-size: 14px;
+    transition: color 170ms ease, transform 170ms ease;
+  }
+
+  body.page-dashboard .admin-tab-btn:hover:not(.active) {
+    background: white;
+    border-color: #9eb1df;
+    color: #002395;
+    box-shadow: 0 7px 16px rgba(0, 35, 149, 0.13);
+    transform: translateY(-2px);
+  }
+
+  body.page-dashboard .admin-tab-btn:hover:not(.active)::after {
+    background: #e3eaff;
+    color: #002395;
+    transform: translate(2px, -50%);
+  }
+
+  body.page-dashboard .admin-tab-btn:hover:not(.active) i {
+    transform: scale(1.08);
+  }
+
+  body.page-dashboard .admin-tab-btn:focus-visible {
+    border-color: #3157c9;
+    box-shadow: 0 0 0 3px rgba(49, 87, 201, 0.24), 0 6px 14px rgba(0, 35, 149, 0.1);
+    outline: 3px solid rgba(49, 87, 201, 0.28);
+    outline-offset: 2px;
+  }
+
+  body.page-dashboard .admin-tab-btn:active {
+    box-shadow: 0 2px 6px rgba(15, 23, 42, 0.1);
+    transform: translateY(0);
+  }
+
+  body.page-dashboard .admin-tab-btn.active {
+    background: linear-gradient(135deg, #002395 0%, #002395 100%);
+    border-color: #002395;
+    color: #ffffff;
+    box-shadow: 0 6px 14px rgba(102, 126, 234, 0.4);
+    transform: none;
+  }
+
+  body.page-dashboard .admin-tab-btn.active::after {
+    background: rgba(255, 255, 255, 0.18);
+    color: #ffffff;
+    content: '\2713';
+    font-size: 13px;
+    transform: translateY(-50%);
+  }
+
+  body.page-dashboard .admin-tab-btn.active i {
+    color: #ffffff;
+  }
+
+  body.page-dashboard .admin-tab-btn.active:active,
+  body.page-dashboard #tabs .nav-link.active:active {
+    transform: translateY(0);
+  }
+
+  /* -----------------------------------
+    Admin sections toggle
+    ----------------------------------- */
+  body.page-dashboard .admin-section {
+    display: none;
+    margin-top: 10px;
+  }
+
+  body.page-dashboard .admin-section.profile-section {
+    margin-top: 0;  /* Remove extra spacing for profile sections */
+  }
+
+  body.page-dashboard .admin-section.active {
+    display: block;
+    animation: fadeIn 0.25s ease;
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    body.page-dashboard #tabs .nav-link,
+    body.page-dashboard .admin-tab-btn,
+    body.page-dashboard .admin-tab-btn::after,
+    body.page-dashboard .admin-tab-btn i {
+      transition: none !important;
+    }
+
+    body.page-dashboard #tabs .nav-link:hover:not(.active),
+    body.page-dashboard .admin-tab-btn:hover:not(.active),
+    body.page-dashboard .admin-tab-btn:hover:not(.active)::after {
+      transform: none;
+    }
+
+    body.page-dashboard .tab-content.active,
+    body.page-dashboard .admin-section.active {
+      animation: none;
+    }
+  }
+</style>

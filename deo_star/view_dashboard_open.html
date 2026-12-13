@@ -1,0 +1,175 @@
+  <!-- ================= DASHBOARD VIEW ================= -->
+  <div id="viewDashboard" class="dashboard-root" style="display:none;">
+    <div id="overlay" class="d-none">
+      <div class="xs-loading-backdrop">
+        <div class="xs-loading-shell">
+          <div class="xs-loading-card">
+            <div class="xs-loading-orbit">
+              <!-- Rotating ring + stars -->
+              <div class="xs-orbit-rotor">
+                <div class="xs-orbit-ring"></div>
+
+                <div class="xs-orbit-star xs-star-red"></div>
+                <div class="xs-orbit-star xs-star-yellow"></div>
+                <div class="xs-orbit-star xs-star-blue"></div>
+              </div>
+
+              <!-- Center logo -->
+              <div class="xs-orbit-logo">
+                <span>ONE</span>
+                <span>XINYX</span>
+              </div>
+            </div>
+
+
+            <div class="xs-loading-copy">
+              <div class="xs-loading-title">
+                Loading…
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <div class="dashboard-wrapper">
+      <!-- Navigation Container -->
+      <nav class="nav-container" aria-label="Dashboard navigation">
+        <ul class="nav" id="tabs">
+          <li class="nav-item">
+            <button type="button" class="nav-link" data-target="#tab-home" id="btnBackLanding">
+              <span>Main</span>
+            </button>
+          </li>
+          <li class="nav-item">
+            <button type="button" class="nav-link active" data-target="#tab-profile" id="tabProfileBtn" aria-current="page">
+              <span>Profile</span>
+            </button>
+          </li>
+          <li class="nav-item">
+            <button type="button" class="nav-link" data-target="#tab-redeem" id="tabRedeemBtn">
+              <span>Redeem</span>
+            </button>
+          </li>
+          <li class="nav-item">
+            <button type="button" class="nav-link" data-target="#tab-leader" id="tabLeaderBtn">
+              <span>Leaderboard</span>
+            </button>
+          </li>
+          <li class="nav-item">
+            <button type="button" class="nav-link" data-target="#tab-games" id="tabGamesBtn">
+              <span>Games</span>
+            </button>
+          </li>
+          <li class="nav-item" id="adminTabLi">
+            <button type="button" class="nav-link" data-target="#tab-admin" id="tabAdminBtn">
+              <span>Admin</span>
+            </button>
+          </li>
+        </ul>
+      </nav>
+
+      <!-- Version Badge (Dashboard) -->
+      <div class="dashboard-version-badge">
+        <button class="version-toggle has-update" id="versionToggle" aria-label="Version info">
+          <i class="fa-solid fa-info-circle"></i>
+          <span class="version-text" id="dashboardVersionNumber">v2.7.0</span>
+        </button>
+        
+        <div class="version-dropdown" id="versionDropdown">
+          <div class="version-dropdown-header">
+            <i class="fa-solid fa-code-branch"></i>
+            <span>Version Information</span>
+          </div>
+          <div class="version-dropdown-body">
+            <div class="version-item">
+              <span class="version-label">Version:</span>
+              <span class="version-value" id="versionDropdownNumber">2.7.0</span>
+            </div>
+            <div class="version-item">
+              <span class="version-label">Release:</span>
+              <span class="version-value" id="versionDropdownDate">March 31, 2026</span>
+            </div>
+            <div class="version-item">
+              <span class="version-label">Status:</span>
+              <span class="version-badge-sm stable">
+                <i class="fa-solid fa-circle-check"></i>
+                Stable
+              </span>
+            </div>
+            <div class="version-item">
+              <span class="version-label">Environment:</span>
+              <span class="version-value">Production</span>
+            </div>
+            <div class="version-actions">
+              <button type="button"
+                      class="version-action-btn"
+                      data-bs-toggle="modal"
+                      data-bs-target="#memberUpdatesModal"
+                      id="openMemberUpdatesBtn">
+                <i class="fa-solid fa-wand-magic-sparkles"></i>
+                <span>What's New</span>
+                <i class="fa-solid fa-chevron-right ms-auto"></i>
+              </button>
+
+              <button type="button"
+                      class="version-action-btn"
+                      data-bs-toggle="modal"
+                      data-bs-target="#releaseNotesModal"
+                      id="openReleaseNotesBtn">
+                <i class="fa-solid fa-file-lines"></i>
+                <span>Release Notes</span>
+                <i class="fa-solid fa-chevron-right ms-auto"></i>
+              </button>
+
+              <button type="button"
+                      class="version-action-btn"
+                      data-bs-toggle="modal"
+                      data-bs-target="#supportModal"
+                      id="openSupportBtn">
+                <i class="fa-solid fa-circle-question"></i>
+                <span>Support</span>
+                <i class="fa-solid fa-chevron-right ms-auto"></i>
+              </button>
+
+              <button type="button"
+                      class="version-action-btn"
+                      id="authSignOutBtn"
+                      data-auth-signout>
+                <i class="fa-solid fa-arrow-right-from-bracket"></i>
+                <span>Sign Out</span>
+                <i class="fa-solid fa-chevron-right ms-auto"></i>
+              </button>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <!-- Content Area -->
+      <div class="content-area">
+        <aside class="dashboard-announcement-banner" id="dashboardAnnouncementBanner" hidden aria-live="polite">
+          <div class="dashboard-announcement-icon" aria-hidden="true">
+            <i class="fa-solid fa-bullhorn"></i>
+          </div>
+          <div class="dashboard-announcement-copy">
+            <div class="dashboard-announcement-meta">
+              <span id="dashboardAnnouncementCategory"></span>
+              <span aria-hidden="true">|</span>
+              <time id="dashboardAnnouncementDate"></time>
+              <span id="dashboardAnnouncementVersion"></span>
+            </div>
+            <h2 id="dashboardAnnouncementTitle"></h2>
+            <p id="dashboardAnnouncementSummary"></p>
+          </div>
+          <div class="dashboard-announcement-actions">
+            <button type="button" class="toolbar-btn toolbar-btn-primary" id="dashboardAnnouncementOpenBtn">
+              <i class="fa-solid fa-arrow-right"></i>
+              View Announcements
+            </button>
+            <button type="button" class="announcement-action-btn" id="dashboardAnnouncementDismissBtn" title="Dismiss announcement" aria-label="Dismiss announcement">
+              <i class="fa-solid fa-xmark"></i>
+            </button>
+          </div>
+        </aside>
+
+        <!-- Profile Tab -->

@@ -1,0 +1,348 @@
+  <!-- Member Engagement: compose and review invitation email -->
+  <div
+    class="modal fade admin-engagement-modal admin-engagement-email-modal"
+    id="adminEngagementEmailModal"
+    tabindex="-1"
+    role="dialog"
+    aria-labelledby="adminEngagementEmailModalTitle"
+    aria-describedby="adminEngagementEmailModalDescription"
+    aria-hidden="true"
+  >
+    <div class="modal-dialog modal-dialog-centered modal-dialog-scrollable engagement-modal-dialog">
+      <form class="modal-content engagement-modal-content" id="adminEngagementEmailForm" autocomplete="off" novalidate>
+        <div class="modal-header engagement-modal-header">
+          <span class="engagement-modal-icon engagement-modal-icon-email" aria-hidden="true">
+            <i class="fa-solid fa-envelope-open-text"></i>
+          </span>
+          <div class="engagement-modal-heading">
+            <span class="engagement-modal-eyebrow">Inactive member outreach</span>
+            <h2 class="modal-title" id="adminEngagementEmailModalTitle">Invitation email</h2>
+            <p id="adminEngagementEmailModalDescription">
+              Configure the saved invitation, or review selected recipients before sending.
+            </p>
+          </div>
+          <button type="button" class="btn-close engagement-modal-close" data-bs-dismiss="modal" aria-label="Close invitation email dialog"></button>
+        </div>
+
+        <div class="modal-body engagement-modal-body">
+          <section class="engagement-recipient-summary" aria-labelledby="adminEngagementEmailRecipientsHeading">
+            <div class="engagement-recipient-summary-heading">
+              <span class="engagement-recipient-icon" aria-hidden="true">
+                <i class="fa-solid fa-user-group"></i>
+              </span>
+              <div>
+                <h3 id="adminEngagementEmailRecipientsHeading">Recipients</h3>
+                <p>Only selected members with an available email address can receive this invitation.</p>
+              </div>
+            </div>
+            <div
+              class="engagement-recipient-list"
+              id="adminEngagementEmailRecipients"
+              role="status"
+              aria-live="polite"
+              aria-atomic="true"
+            >No recipients selected.</div>
+          </section>
+
+          <section class="engagement-modal-step" id="adminEngagementEmailComposeStep" aria-labelledby="adminEngagementEmailComposeHeading">
+            <div class="engagement-step-heading">
+              <span class="engagement-step-number" aria-hidden="true">1</span>
+              <div>
+                <h3 id="adminEngagementEmailComposeHeading">Compose invitation</h3>
+                <p>Changes can be saved as the default template before you continue.</p>
+              </div>
+            </div>
+
+            <div class="engagement-form-field">
+              <div class="engagement-form-label-row">
+                <label for="adminEngagementEmailSubject">Subject <span aria-hidden="true">*</span></label>
+                <output id="adminEngagementEmailSubjectCount" for="adminEngagementEmailSubject">0 / 140</output>
+              </div>
+              <input
+                type="text"
+                id="adminEngagementEmailSubject"
+                name="engagementEmailSubject"
+                maxlength="140"
+                required
+                aria-describedby="adminEngagementEmailSubjectHelp"
+                placeholder="We miss seeing you in XS-DEO Stars"
+              >
+              <p class="engagement-form-help" id="adminEngagementEmailSubjectHelp">Keep the subject concise and specific to the Stars program.</p>
+            </div>
+
+            <div class="engagement-form-field">
+              <div class="engagement-form-label-row">
+                <label for="adminEngagementEmailBody">Message <span aria-hidden="true">*</span></label>
+                <output id="adminEngagementEmailBodyCount" for="adminEngagementEmailBody">0 / 5000</output>
+              </div>
+              <textarea
+                id="adminEngagementEmailBody"
+                name="engagementEmailBody"
+                rows="8"
+                maxlength="5000"
+                required
+                aria-describedby="adminEngagementEmailBodyHelp"
+                placeholder="Write a welcoming invitation to return to XS-DEO Stars."
+              ></textarea>
+              <p class="engagement-form-help" id="adminEngagementEmailBodyHelp">
+                Supported placeholders: <code>{{name}}</code>, <code>{{appUrl}}</code>, and <code>{{daysInactive}}</code>.
+              </p>
+            </div>
+          </section>
+
+          <section
+            class="engagement-modal-step engagement-review-step"
+            id="adminEngagementEmailReviewStep"
+            aria-labelledby="adminEngagementEmailReviewHeading"
+            tabindex="-1"
+            hidden
+          >
+            <div class="engagement-step-heading">
+              <span class="engagement-step-number" aria-hidden="true">2</span>
+              <div>
+                <h3 id="adminEngagementEmailReviewHeading">Review before sending</h3>
+                <p>Confirm the audience and final message. Sending email cannot be silently recalled.</p>
+              </div>
+            </div>
+
+            <dl class="engagement-review-list">
+              <div>
+                <dt>Recipients</dt>
+                <dd id="adminEngagementEmailReviewRecipients">No recipients selected</dd>
+              </div>
+              <div>
+                <dt>Subject</dt>
+                <dd id="adminEngagementEmailReviewSubject">&mdash;</dd>
+              </div>
+              <div class="engagement-review-message-row">
+                <dt>Message preview</dt>
+                <dd><pre id="adminEngagementEmailReviewBody">&mdash;</pre></dd>
+              </div>
+            </dl>
+
+            <div class="engagement-impact-note engagement-impact-note-email">
+              <i class="fa-solid fa-circle-info" aria-hidden="true"></i>
+              <p>The invitation is sent only after you choose <strong>Send invitations</strong>.</p>
+            </div>
+          </section>
+
+          <div
+            class="engagement-form-error"
+            id="adminEngagementEmailError"
+            role="alert"
+            aria-live="assertive"
+            tabindex="-1"
+            hidden
+          ></div>
+        </div>
+
+        <div class="modal-footer engagement-modal-footer">
+          <div class="engagement-modal-actions" id="adminEngagementEmailComposeActions">
+            <button
+              type="button"
+              class="engagement-modal-btn engagement-modal-btn-quiet engagement-save-template-btn"
+              id="adminEngagementEmailSaveTemplateBtn"
+            >
+              <i class="fa-regular fa-floppy-disk" aria-hidden="true"></i>
+              Save template
+            </button>
+            <span class="engagement-modal-action-spacer" aria-hidden="true"></span>
+            <button type="button" class="engagement-modal-btn engagement-modal-btn-secondary" data-bs-dismiss="modal">Cancel</button>
+            <button type="button" class="engagement-modal-btn engagement-modal-btn-primary" id="adminEngagementEmailReviewBtn">
+              Review invitation
+              <i class="fa-solid fa-arrow-right" aria-hidden="true"></i>
+            </button>
+          </div>
+
+          <div class="engagement-modal-actions" id="adminEngagementEmailReviewActions" hidden>
+            <button type="button" class="engagement-modal-btn engagement-modal-btn-secondary" id="adminEngagementEmailBackBtn">
+              <i class="fa-solid fa-arrow-left" aria-hidden="true"></i>
+              Back to edit
+            </button>
+            <span class="engagement-modal-action-spacer" aria-hidden="true"></span>
+            <button type="button" class="engagement-modal-btn engagement-modal-btn-secondary" data-bs-dismiss="modal">Cancel</button>
+            <button type="button" class="engagement-modal-btn engagement-modal-btn-primary" id="adminEngagementEmailSendBtn">
+              <i class="fa-solid fa-paper-plane" aria-hidden="true"></i>
+              Send invitations
+            </button>
+          </div>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <!-- Member Engagement: compose and review Stars boost -->
+  <div
+    class="modal fade admin-engagement-modal admin-engagement-boost-modal"
+    id="adminEngagementBoostModal"
+    tabindex="-1"
+    role="dialog"
+    aria-labelledby="adminEngagementBoostModalTitle"
+    aria-describedby="adminEngagementBoostModalDescription"
+    aria-hidden="true"
+  >
+    <div class="modal-dialog modal-dialog-centered modal-dialog-scrollable engagement-modal-dialog">
+      <form class="modal-content engagement-modal-content" id="adminEngagementBoostForm" autocomplete="off" novalidate>
+        <div class="modal-header engagement-modal-header">
+          <span class="engagement-modal-icon engagement-modal-icon-boost" aria-hidden="true">
+            <i class="fa-solid fa-star"></i>
+          </span>
+          <div class="engagement-modal-heading">
+            <span class="engagement-modal-eyebrow">Active member recognition</span>
+            <h2 class="modal-title" id="adminEngagementBoostModalTitle">Stars boost</h2>
+            <p id="adminEngagementBoostModalDescription">
+              Set one award amount and a clear reason, then verify the total ledger impact.
+            </p>
+          </div>
+          <button type="button" class="btn-close engagement-modal-close" data-bs-dismiss="modal" aria-label="Close Stars boost dialog"></button>
+        </div>
+
+        <div class="modal-body engagement-modal-body">
+          <section class="engagement-recipient-summary" aria-labelledby="adminEngagementBoostRecipientsHeading">
+            <div class="engagement-recipient-summary-heading">
+              <span class="engagement-recipient-icon engagement-recipient-icon-boost" aria-hidden="true">
+                <i class="fa-solid fa-user-check"></i>
+              </span>
+              <div>
+                <h3 id="adminEngagementBoostRecipientsHeading">Recipients</h3>
+                <p>The same Stars amount will be applied to every selected eligible member.</p>
+              </div>
+            </div>
+            <div
+              class="engagement-recipient-list"
+              id="adminEngagementBoostRecipients"
+              role="status"
+              aria-live="polite"
+              aria-atomic="true"
+            >No recipients selected.</div>
+          </section>
+
+          <section class="engagement-modal-step" id="adminEngagementBoostComposeStep" aria-labelledby="adminEngagementBoostComposeHeading">
+            <div class="engagement-step-heading">
+              <span class="engagement-step-number" aria-hidden="true">1</span>
+              <div>
+                <h3 id="adminEngagementBoostComposeHeading">Define the boost</h3>
+                <p>Use a whole-number amount and a reason that will be clear in the audit record.</p>
+              </div>
+            </div>
+
+            <div class="engagement-boost-fields">
+              <div class="engagement-form-field engagement-amount-field">
+                <label for="adminEngagementBoostAmount">Stars per member <span aria-hidden="true">*</span></label>
+                <div class="engagement-amount-input">
+                  <i class="fa-solid fa-star" aria-hidden="true"></i>
+                  <input
+                    type="number"
+                    id="adminEngagementBoostAmount"
+                    name="engagementBoostAmount"
+                    min="1"
+                    step="1"
+                    inputmode="numeric"
+                    required
+                    aria-describedby="adminEngagementBoostAmountHelp"
+                    placeholder="10"
+                  >
+                </div>
+                <p class="engagement-form-help" id="adminEngagementBoostAmountHelp">Enter a positive whole number. Server award limits still apply.</p>
+              </div>
+
+              <div class="engagement-form-field engagement-reason-field">
+                <div class="engagement-form-label-row">
+                  <label for="adminEngagementBoostReason">Reason <span aria-hidden="true">*</span></label>
+                  <output id="adminEngagementBoostReasonCount" for="adminEngagementBoostReason">0 / 500</output>
+                </div>
+                <textarea
+                  id="adminEngagementBoostReason"
+                  name="engagementBoostReason"
+                  rows="4"
+                  maxlength="500"
+                  required
+                  aria-describedby="adminEngagementBoostReasonHelp"
+                  placeholder="Recognizing sustained participation in the Stars program."
+                ></textarea>
+                <p class="engagement-form-help" id="adminEngagementBoostReasonHelp">This reason is stored with each member&rsquo;s Stars transaction.</p>
+              </div>
+            </div>
+          </section>
+
+          <section
+            class="engagement-modal-step engagement-review-step"
+            id="adminEngagementBoostReviewStep"
+            aria-labelledby="adminEngagementBoostReviewHeading"
+            tabindex="-1"
+            hidden
+          >
+            <div class="engagement-step-heading">
+              <span class="engagement-step-number" aria-hidden="true">2</span>
+              <div>
+                <h3 id="adminEngagementBoostReviewHeading">Review Stars impact</h3>
+                <p>Confirm the recipients, per-member amount, total, and audit reason.</p>
+              </div>
+            </div>
+
+            <dl class="engagement-review-list engagement-boost-review-list">
+              <div>
+                <dt>Recipients</dt>
+                <dd id="adminEngagementBoostReviewRecipients">No recipients selected</dd>
+              </div>
+              <div>
+                <dt>Stars per member</dt>
+                <dd id="adminEngagementBoostReviewAmount">0 Stars</dd>
+              </div>
+              <div>
+                <dt>Reason</dt>
+                <dd id="adminEngagementBoostReviewReason">&mdash;</dd>
+              </div>
+            </dl>
+
+            <div class="engagement-boost-total" aria-live="polite" aria-atomic="true">
+              <span>Total Stars to award</span>
+              <strong id="adminEngagementBoostTotal">0 Stars</strong>
+              <small>Recipients &times; Stars per member</small>
+            </div>
+
+            <label class="engagement-acknowledgement" for="adminEngagementBoostAcknowledge">
+              <input type="checkbox" id="adminEngagementBoostAcknowledge" aria-required="true">
+              <span>
+                <strong>I reviewed this award.</strong>
+                I understand that confirming creates a recorded Stars transaction for every listed recipient.
+              </span>
+            </label>
+          </section>
+
+          <div
+            class="engagement-form-error"
+            id="adminEngagementBoostError"
+            role="alert"
+            aria-live="assertive"
+            tabindex="-1"
+            hidden
+          ></div>
+        </div>
+
+        <div class="modal-footer engagement-modal-footer">
+          <div class="engagement-modal-actions" id="adminEngagementBoostComposeActions">
+            <span class="engagement-modal-action-spacer" aria-hidden="true"></span>
+            <button type="button" class="engagement-modal-btn engagement-modal-btn-secondary" data-bs-dismiss="modal">Cancel</button>
+            <button type="button" class="engagement-modal-btn engagement-modal-btn-primary" id="adminEngagementBoostReviewBtn">
+              Review boost
+              <i class="fa-solid fa-arrow-right" aria-hidden="true"></i>
+            </button>
+          </div>
+
+          <div class="engagement-modal-actions" id="adminEngagementBoostReviewActions" hidden>
+            <button type="button" class="engagement-modal-btn engagement-modal-btn-secondary" id="adminEngagementBoostBackBtn">
+              <i class="fa-solid fa-arrow-left" aria-hidden="true"></i>
+              Back to edit
+            </button>
+            <span class="engagement-modal-action-spacer" aria-hidden="true"></span>
+            <button type="button" class="engagement-modal-btn engagement-modal-btn-secondary" data-bs-dismiss="modal">Cancel</button>
+            <button type="button" class="engagement-modal-btn engagement-modal-btn-accent" id="adminEngagementBoostConfirmBtn">
+              <i class="fa-solid fa-star" aria-hidden="true"></i>
+              Confirm Stars boost
+            </button>
+          </div>
+        </div>
+      </form>
+    </div>
+  </div>

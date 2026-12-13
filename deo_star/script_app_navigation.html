@@ -1,0 +1,285 @@
+  <script>
+    const observerOptions = {
+      threshold: 0.2,
+      rootMargin: '0px 0px -100px 0px'
+    };
+
+    const observer = new IntersectionObserver(function(entries) {
+      entries.forEach(function(entry) {
+        if (entry.isIntersecting) {
+          entry.target.classList.add('visible');
+        }
+      });
+    }, observerOptions);
+
+    document.querySelectorAll('.fade-in, .fade-in-left, .fade-in-right').forEach(function(el) {
+      observer.observe(el);
+    });
+
+    
+    window.addEventListener('scroll', function() {
+      const navbar = document.querySelector('.landing-root .lp-navbar');
+      if (!navbar) return;
+      if (window.scrollY > 50) {
+        navbar.style.boxShadow = '0 4px 30px rgba(0, 0, 0, 0.1)';
+      } else {
+        navbar.style.boxShadow = '0 2px 20px rgba(0, 0, 0, 0.08)';
+      }
+    });
+
+
+    function activateProfileTab() {
+      const tabs = document.querySelectorAll('#tabs .nav-link');
+      const panels = document.querySelectorAll('.content-area .tab-content');
+
+      // Clear all active states
+      tabs.forEach(btn => {
+        btn.classList.remove('active');
+        btn.removeAttribute('aria-current');
+      });
+      panels.forEach(panel => panel.classList.remove('active'));
+
+      // Activate Profile tab + its panel
+      const profileBtn = document.getElementById('tabProfileBtn');
+      if (profileBtn) {
+        profileBtn.classList.add('active');
+        profileBtn.setAttribute('aria-current', 'page');
+        const targetSel = profileBtn.getAttribute('data-target');
+        if (targetSel) {
+          const panel = document.querySelector(targetSel);
+          if (panel) panel.classList.add('active');
+        }
+      }
+    }
+
+    function showView(view) {
+      const landing = document.getElementById('viewLanding');
+      const dash    = document.getElementById('viewDashboard');
+      if (!landing || !dash) return;
+
+      if (view === 'dashboard') {
+        if (window.XSAuth && !window.XSAuth.isSignedIn()) {
+          window.XSAuth.showLogin().then(function () {
+            showView('dashboard');
+          }).catch(function () {});
+          return;
+        }
+
+        // Go TO dashboard
+        landing.style.display = 'none';
+        dash.style.display = 'block';
+
+        document.body.classList.remove('page-landing');
+        document.body.classList.add('page-dashboard');
+
+        if (typeof startOnlinePresence_ === 'function') {
+          startOnlinePresence_();
+        }
+
+        // Always land on Profile tab when opening dashboard
+        activateProfileTab();
+
+        // Load profile data the first time (and re-bind)
+        if (typeof initDashboardProfile === 'function') {
+          initDashboardProfile();
+        }
+
+      } else if (view === 'landing') {
+        // Go BACK to landing
+        dash.style.display = 'none';
+        landing.style.display = 'block';
+
+        document.body.classList.remove('page-dashboard');
+        document.body.classList.add('page-landing');
+
+        // Optional: scroll to top of landing
+        window.scrollTo({ top: 0, behavior: 'smooth' });
+      }
+    }
+
+    // Get Started → Dashboard + Profile tab
+    const btnGetStarted = document.getElementById('btnGetStarted');
+    if (btnGetStarted) {
+      btnGetStarted.addEventListener('click', function() {
+        showView('dashboard');
+      });
+    }
+
+    // ===== MAIN DASHBOARD TAB SWITCHING (Profile / Queues / Redeem / Leader / Admin) =====
+    (function () {
+      const tabsRoot = document.getElementById('tabs');
+      if (!tabsRoot) return;
+
+      const tabButtons = tabsRoot.querySelectorAll('.nav-link');
+      const tabPanels  = document.querySelectorAll('.content-area .tab-content');
+
+      tabButtons.forEach(function (button) {
+        if (button.classList.contains('active')) button.setAttribute('aria-current', 'page');
+        else button.removeAttribute('aria-current');
+        button.addEventListener('click', function () {
+          const id = this.id;
+
+          // Special case: "Main" → go back to landing view
+          if (id === 'btnBackLanding') {
+            if (typeof showView === 'function') {
+              showView('landing');
+            }
+            return;
+          }
+
+          const targetSel = this.getAttribute('data-target');
+          if (!targetSel) return;
+
+          const panel = document.querySelector(targetSel);
+          if (!panel) {
+            console.warn('[tabs] No panel found for selector:', targetSel);
+            return;
+          }
+
+          // Clear active from all
+          tabButtons.forEach(btn => {
+            btn.classList.remove('active');
+            btn.removeAttribute('aria-current');
+          });
+          tabPanels.forEach(p => p.classList.remove('active'));
+
+          // Activate this tab + its panel
+          this.classList.add('active');
+          this.setAttribute('aria-current', 'page');
+          panel.classList.add('active');
+        });
+      });
+    })();
+
+    // ==== Admin sub-tab switching (Approvals / Catalog / Quiz / Directory) ====
+    (function () {
+      const adminRoot = document.getElementById('tab-admin');
+      if (!adminRoot) return;
+
+      const adminButtons  = adminRoot.querySelectorAll('.admin-tab-btn');
+      const adminSections = adminRoot.querySelectorAll('.admin-section');
+
+      adminButtons.forEach(function (button) {
+        button.setAttribute('aria-pressed', button.classList.contains('active') ? 'true' : 'false');
+        button.addEventListener('click', function () {
+          // Remove active from all buttons
+          adminButtons.forEach(btn => {
+            btn.classList.remove('active');
+            btn.setAttribute('aria-pressed', 'false');
+          });
+          this.classList.add('active');
+          this.setAttribute('aria-pressed', 'true');
+
+          // Hide all admin sections
+          adminSections.forEach(section => section.classList.remove('active'));
+
+          // Show target section
+          const target = this.getAttribute('data-admin-tab'); // approvals / catalog / quiz / directory
+          const panel = adminRoot.querySelector('#admin-' + target);
+          if (panel) panel.classList.add('active');
+        });
+      });
+    })();
+
+    // ==== Profile sub-tab switching ====
+    (function () {
+      const profileRoot = document.getElementById('tab-profile');
+      if (!profileRoot) return;
+
+      const buttons  = profileRoot.querySelectorAll('#profileSubTabs .admin-tab-btn');
+      const sections = profileRoot.querySelectorAll('.profile-section');
+
+      buttons.forEach(function (button) {
+        button.setAttribute('aria-pressed', button.classList.contains('active') ? 'true' : 'false');
+        button.addEventListener('click', function () {
+          // Button active state
+          buttons.forEach(btn => {
+            btn.classList.remove('active');
+            btn.setAttribute('aria-pressed', 'false');
+          });
+          this.classList.add('active');
+          this.setAttribute('aria-pressed', 'true');
+
+          const key = this.getAttribute('data-profile-tab');
+          const targetId = 'profile-tab-' + key;
+
+          sections.forEach(sec => {
+            if (sec.id === targetId) {
+              sec.classList.add('active');
+            } else {
+              sec.classList.remove('active');
+            }
+          });
+        });
+      });
+    })();
+
+    // ===== CATALOG MODAL: Live Preview & Status Toggle =====
+    (function() {
+      // Update preview in real-time
+      window.updateCatalogPreview = function() {
+        const label = document.getElementById('catalogLabel')?.value || 'Reward name preview';
+        const category = document.getElementById('catalogCategory')?.value || 'CATEGORY';
+        const cost = document.getElementById('catalogCost')?.value || '0';
+        const stock = document.getElementById('catalogStock')?.value || '0';
+
+        const previewLabel = document.getElementById('catalogPreviewLabel');
+        const previewCategory = document.getElementById('catalogPreviewCategory');
+        const previewCost = document.getElementById('catalogPreviewCost');
+        const previewStock = document.getElementById('catalogPreviewStock');
+
+        if (previewLabel) previewLabel.textContent = label;
+        if (previewCategory) previewCategory.textContent = category.toUpperCase();
+        if (previewCost) previewCost.textContent = cost;
+        if (previewStock) previewStock.textContent = `Stock: ${stock}`;
+      };
+
+      // Update status badge when toggle changes
+      window.updateCatalogStatusBadge = function() {
+        const checkbox = document.getElementById('catalogEnabled');
+        const badge = document.getElementById('catalogEnabledBadge');
+        
+        if (!checkbox || !badge) return;
+        
+        if (checkbox.checked) {
+          badge.className = 'badge bg-success';
+          badge.innerHTML = '<i class="fa-solid fa-circle-check"></i> Enabled';
+        } else {
+          badge.className = 'badge bg-secondary';
+          badge.innerHTML = '<i class="fa-solid fa-circle-xmark"></i> Disabled';
+        }
+      };
+
+      // Initialize preview when modal opens
+      const modal = document.getElementById('adminCatalogItemModal');
+      if (modal) {
+        modal.addEventListener('shown.bs.modal', function() {
+          updateCatalogPreview();
+          updateCatalogStatusBadge();
+        });
+
+        // Attach live update listeners
+        const inputs = [
+          'catalogCode',
+          'catalogLabel', 
+          'catalogDescription',
+          'catalogCategory',
+          'catalogCost',
+          'catalogStock'
+        ];
+
+        inputs.forEach(id => {
+          const el = document.getElementById(id);
+          if (el) {
+            el.addEventListener('input', updateCatalogPreview);
+          }
+        });
+
+        // Status toggle listener
+        const enabledCheckbox = document.getElementById('catalogEnabled');
+        if (enabledCheckbox) {
+          enabledCheckbox.addEventListener('change', updateCatalogStatusBadge);
+        }
+      }
+    })();
+  </script>

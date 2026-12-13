@@ -1,0 +1,359 @@
+<style>
+/* ===================================
+   CLAIM AND STARS SUMMARY WORKSPACES
+   =================================== */
+body.page-dashboard .stars-summary-layout {
+  display: grid;
+  grid-template-columns: minmax(280px, 0.8fr) minmax(0, 1.2fr);
+  gap: 16px;
+  align-items: start;
+}
+
+body.page-dashboard .claim-card.claim-workspace .form-select.is-invalid ~ .invalid-feedback {
+  display: block;
+}
+
+body.page-dashboard .claim-card.claim-workspace .form-select:disabled {
+  color: #64748b;
+  background: #f1f5f9;
+  cursor: not-allowed;
+}
+
+body.page-dashboard .stars-summary-card.claim-summary-card,
+body.page-dashboard .claim-insights-card {
+  padding: 20px;
+  background: #ffffff;
+  border: 1px solid #dbe3ec;
+  border-radius: 8px;
+  box-shadow: 0 2px 8px rgba(15, 23, 42, 0.06);
+}
+
+body.page-dashboard .stars-summary-card.claim-summary-card {
+  overflow: hidden;
+  transition: none;
+}
+
+body.page-dashboard .stars-summary-card.claim-summary-card::before,
+body.page-dashboard .stars-summary-card.claim-summary-card::after {
+  content: none;
+}
+
+body.page-dashboard .stars-summary-card.claim-summary-card:hover {
+  transform: none;
+  box-shadow: 0 2px 8px rgba(15, 23, 42, 0.06);
+}
+
+body.page-dashboard .stars-summary-card.claim-summary-card h3,
+body.page-dashboard .claim-insights-header h3 {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  margin: 0 0 16px;
+  color: #0f172a;
+  font-size: 17px;
+  font-weight: 750;
+}
+
+body.page-dashboard .stars-summary-card.claim-summary-card h3 i,
+body.page-dashboard .claim-insights-header h3 i {
+  display: inline-block;
+  width: auto;
+  height: auto;
+  color: #b45309;
+  background: transparent;
+  border-radius: 0;
+  box-shadow: none;
+  font-size: 15px;
+  animation: none;
+}
+
+body.page-dashboard .claim-insights-header h3 i {
+  color: #0f766e;
+}
+
+body.page-dashboard .claim-summary-card .stars-grid {
+  display: flex;
+  flex-direction: column;
+  gap: 0;
+  margin-bottom: 14px;
+}
+
+body.page-dashboard .claim-summary-card .star-item {
+  min-height: 62px;
+  padding: 12px 0;
+  background: transparent;
+  border: 0;
+  border-bottom: 1px solid #e2e8f0;
+  border-radius: 0;
+  backdrop-filter: none;
+  animation: none;
+  transition: none;
+}
+
+body.page-dashboard .claim-summary-card .star-item:last-child {
+  border-bottom: 0;
+}
+
+body.page-dashboard .claim-summary-card .star-item::before {
+  content: none;
+}
+
+body.page-dashboard .claim-summary-card .star-item:hover {
+  transform: none;
+  background: transparent;
+  border-color: #e2e8f0;
+}
+
+body.page-dashboard .claim-summary-card .star-item-content {
+  gap: 10px;
+}
+
+body.page-dashboard .claim-summary-card .star-item-icon {
+  width: 34px;
+  height: 34px;
+  border-radius: 7px;
+  box-shadow: none;
+  font-size: 14px;
+  transition: none;
+}
+
+body.page-dashboard .claim-summary-card .star-item:hover .star-item-icon,
+body.page-dashboard .claim-summary-card .star-item:hover .star-value {
+  transform: none;
+}
+
+body.page-dashboard .claim-summary-card .star-item.available .star-item-icon {
+  color: #047857;
+  background: #ecfdf5;
+  box-shadow: none;
+}
+
+body.page-dashboard .claim-summary-card .star-item.earned .star-item-icon {
+  color: #1d4ed8;
+  background: #eff6ff;
+  box-shadow: none;
+}
+
+body.page-dashboard .claim-summary-card .star-item.redeemed .star-item-icon {
+  color: #b45309;
+  background: #fffbeb;
+  box-shadow: none;
+}
+
+body.page-dashboard .claim-summary-card .star-label {
+  color: #64748b;
+  font-size: 11px;
+  letter-spacing: 0;
+}
+
+body.page-dashboard .claim-summary-card .star-value {
+  color: #0f172a;
+  font-size: 22px;
+  text-shadow: none;
+}
+
+body.page-dashboard .claim-summary-card .star-value.available {
+  color: #047857;
+  text-shadow: none;
+}
+
+body.page-dashboard .claim-summary-card .star-value.earned {
+  color: #1d4ed8;
+  text-shadow: none;
+}
+
+body.page-dashboard .claim-summary-card .star-value.redeemed {
+  color: #b45309;
+  text-shadow: none;
+}
+
+body.page-dashboard .claim-summary-card .star-progress {
+  display: none;
+}
+
+body.page-dashboard .claim-summary-card .entries-summary {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 10px 14px;
+  padding: 12px;
+  color: #334155;
+  background: #f8fafc;
+  border: 1px solid #e2e8f0;
+  border-radius: 7px;
+  text-align: left;
+  animation: none;
+}
+
+body.page-dashboard .claim-summary-card .entries-summary-item {
+  min-width: 0;
+  gap: 3px;
+}
+
+body.page-dashboard .claim-summary-card .entries-summary-label {
+  color: #64748b;
+  font-size: 10px;
+  letter-spacing: 0;
+}
+
+body.page-dashboard .claim-summary-card .entries-summary strong {
+  color: #0f172a;
+  font-size: 14px;
+}
+
+body.page-dashboard .claim-summary-card .entries-summary strong::before {
+  width: 5px;
+  height: 5px;
+  box-shadow: none;
+  animation: none;
+}
+
+body.page-dashboard .claim-insights-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  border-top: 1px solid #e2e8f0;
+}
+
+body.page-dashboard .claim-insight {
+  min-width: 0;
+  padding: 14px 0;
+  border-bottom: 1px solid #e2e8f0;
+}
+
+body.page-dashboard .claim-insight:nth-child(odd) {
+  padding-right: 12px;
+  border-right: 1px solid #e2e8f0;
+}
+
+body.page-dashboard .claim-insight:nth-child(even) {
+  padding-left: 12px;
+}
+
+body.page-dashboard .claim-insight span,
+body.page-dashboard .claim-insight strong,
+body.page-dashboard .claim-insight small {
+  display: block;
+  overflow-wrap: anywhere;
+}
+
+body.page-dashboard .claim-insight span {
+  margin-bottom: 5px;
+  color: #64748b;
+  font-size: 10px;
+  font-weight: 750;
+  text-transform: uppercase;
+}
+
+body.page-dashboard .claim-insight strong {
+  margin-bottom: 4px;
+  color: #0f172a;
+  font-size: 18px;
+  line-height: 1.25;
+}
+
+body.page-dashboard .claim-insight:nth-child(1) strong {
+  color: #1d4ed8;
+}
+
+body.page-dashboard .claim-insight:nth-child(2) strong {
+  color: #047857;
+}
+
+body.page-dashboard .claim-insight:nth-child(3) strong {
+  color: #b45309;
+}
+
+body.page-dashboard .claim-insight:nth-child(4) strong {
+  color: #0f766e;
+}
+
+body.page-dashboard .claim-insight small {
+  color: #64748b;
+  font-size: 11px;
+  line-height: 1.35;
+}
+
+body.page-dashboard .claim-opportunities {
+  padding-top: 16px;
+}
+
+body.page-dashboard .claim-opportunities h4 {
+  margin: 0 0 8px;
+  color: #334155;
+  font-size: 12px;
+  font-weight: 750;
+}
+
+body.page-dashboard .claim-opportunity-list {
+  border-top: 1px solid #e2e8f0;
+}
+
+body.page-dashboard .claim-opportunity-row {
+  display: grid;
+  grid-template-columns: 24px minmax(0, 1fr) auto;
+  gap: 8px;
+  align-items: center;
+  min-height: 40px;
+  border-bottom: 1px solid #e2e8f0;
+  font-size: 12px;
+}
+
+body.page-dashboard .claim-opportunity-row:last-child {
+  border-bottom: 0;
+}
+
+body.page-dashboard .claim-opportunity-rank {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 22px;
+  height: 22px;
+  color: #475569;
+  background: #f1f5f9;
+  border-radius: 50%;
+  font-size: 10px;
+  font-weight: 750;
+}
+
+body.page-dashboard .claim-opportunity-label {
+  min-width: 0;
+  color: #334155;
+  overflow-wrap: anywhere;
+}
+
+body.page-dashboard .claim-opportunity-value {
+  color: #047857;
+  white-space: nowrap;
+}
+
+body.page-dashboard .claim-opportunity-empty {
+  margin: 0;
+  padding: 12px 0 0;
+  color: #64748b;
+  font-size: 12px;
+  line-height: 1.4;
+}
+
+@media (max-width: 1180px) {
+  body.page-dashboard .stars-summary-layout {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+@media (max-width: 900px) {
+  body.page-dashboard .profile-grid {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+@media (max-width: 420px) {
+  body.page-dashboard .claim-insights-grid {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  body.page-dashboard .claim-insight:nth-child(odd),
+  body.page-dashboard .claim-insight:nth-child(even) {
+    padding: 12px 0;
+    border-right: 0;
+  }
+}
+</style>

@@ -1,0 +1,84 @@
+  <div class="modal fade auth-modal" id="authModal" tabindex="-1" aria-hidden="true" data-bs-backdrop="static" data-bs-keyboard="false">
+    <div class="modal-dialog modal-dialog-centered">
+      <div class="modal-content">
+        <div class="modal-header">
+          <div class="auth-galaxy-stars" aria-hidden="true">
+            <i class="fa-solid fa-star auth-galaxy-star auth-galaxy-star-1"></i>
+            <i class="fa-solid fa-star auth-galaxy-star auth-galaxy-star-2"></i>
+            <i class="fa-solid fa-star auth-galaxy-star auth-galaxy-star-3"></i>
+            <i class="fa-solid fa-star auth-galaxy-star auth-galaxy-star-4"></i>
+            <i class="fa-solid fa-star auth-galaxy-star auth-galaxy-star-5"></i>
+            <i class="fa-solid fa-star auth-galaxy-star auth-galaxy-star-6"></i>
+          </div>
+          <div class="auth-modal-title">
+            <div class="auth-modal-icon">
+              <i class="fa-solid fa-star"></i>
+            </div>
+            <div class="auth-modal-copy">
+              <span class="auth-product-name">XS-DEO STARS</span>
+              <h5 class="modal-title">Welcome back</h5>
+              <p>Continue your recognition journey.</p>
+            </div>
+          </div>
+          <button type="button" class="btn-close btn-close-white" data-bs-dismiss="modal" aria-label="Close"></button>
+        </div>
+        <div class="modal-body">
+          <div class="auth-config-warning" id="authConfigWarning">
+            Authentication is not configured yet. Set the Firebase project ID and web API key in Apps Script.
+          </div>
+          <div class="auth-error" id="authError"></div>
+          <div class="auth-notice" id="authNotice"></div>
+          <form id="authForm" autocomplete="on">
+            <div class="auth-field">
+              <label for="authEmail" class="form-label">Email</label>
+              <div class="auth-input-shell">
+                <i class="fa-regular fa-envelope auth-input-icon" aria-hidden="true"></i>
+                <input
+                  type="email"
+                  class="form-control"
+                  id="authEmail"
+                  autocomplete="username"
+                  placeholder="name@xinyxsemicon.com"
+                  required
+                >
+              </div>
+            </div>
+            <div class="auth-field">
+              <label for="authPassword" class="form-label">Password</label>
+              <div class="auth-input-shell auth-password-shell">
+                <i class="fa-solid fa-lock auth-input-icon" aria-hidden="true"></i>
+                <input
+                  type="password"
+                  class="form-control"
+                  id="authPassword"
+                  autocomplete="current-password"
+                  placeholder="Enter your password"
+                  required
+                >
+                <button
+                  type="button"
+                  class="auth-password-toggle"
+                  id="authPasswordToggle"
+                  title="Show password"
+                  aria-label="Show password"
+                >
+                  <i class="fa-regular fa-eye" aria-hidden="true"></i>
+                </button>
+              </div>
+            </div>
+            <div class="auth-actions">
+              <button type="submit" class="btn btn-primary auth-submit-btn" id="authSubmitBtn">
+                <i class="fa-solid fa-right-to-bracket"></i>
+                Sign In
+              </button>
+              <button type="button" class="auth-link-btn" id="authResetBtn">Forgot your password?</button>
+            </div>
+          </form>
+          <div class="auth-trust-note">
+            <i class="fa-solid fa-shield-halved" aria-hidden="true"></i>
+            <span>Secure access for XS-DEO members</span>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>

@@ -1,0 +1,281 @@
+<style>
+/* ===================================
+    APPROVALS
+    =================================== */
+
+  body.page-dashboard .approval-filters {
+    display: flex;
+    gap: 16px;
+    flex-wrap: wrap;
+    align-items: center;
+    margin-bottom: 16px;
+  }
+
+  body.page-dashboard .filter-group {
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+    font-size: 12px;
+    color: #64748b;
+  }
+
+  body.page-dashboard .filter-group label {
+    font-weight: 600;
+  }
+
+  body.page-dashboard .admin-filter-select {
+    padding: 9px 12px;
+    border-radius: 10px;
+    border: 2px solid #e2e8f0;
+    font-size: 13px;
+    color: #475569;
+    background: #ffffff;
+    min-width: 160px;
+    cursor: pointer;
+    transition: border-color 0.2s ease, box-shadow 0.2s ease;
+  }
+
+  body.page-dashboard .admin-filter-select:focus {
+    outline: none;
+    border-color: #002395;
+    box-shadow: 0 0 0 1px rgba(102, 126, 234, 0.2);
+  }
+
+  body.page-dashboard .approval-list {
+    display: flex;
+    flex-direction: column;
+    gap: 12px;
+  }
+
+  body.page-dashboard .approval-item {
+    display: grid;
+    grid-template-columns: minmax(0, 260px) minmax(0, 1fr) auto;
+    gap: 16px;
+    padding: 18px 20px;
+    background: #ffffff;
+    border-radius: 14px;
+    border: 1px solid #e2e8f0;
+    box-shadow: 0 3px 10px rgba(15, 23, 42, 0.04);
+    align-items: center;
+  }
+
+  body.page-dashboard .approval-user {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+  }
+
+  body.page-dashboard .approval-avatar {
+    width: 44px;
+    height: 44px;
+    border-radius: 999px;
+    background: linear-gradient(135deg, #002395 0%, #002395 100%);
+    color: #ffffff;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    font-weight: 700;
+    font-size: 16px;
+  }
+
+  body.page-dashboard .approval-user-name {
+    font-size: 14px;
+    font-weight: 600;
+    color: #0f172a;
+  }
+
+  body.page-dashboard .approval-user-email {
+    font-size: 12px;
+    color: #64748b;
+  }
+
+  body.page-dashboard .approval-details {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    column-gap: 16px;
+    row-gap: 4px;
+    font-size: 13px;
+    color: #f59e0b;
+    align-content: space-around;
+    justify-content: space-evenly;
+    justify-items: flex-start;
+  }
+
+  body.page-dashboard .approval-type {
+    grid-column: 1 / -1;
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    padding: 4px 10px;
+    border-radius: 999px;
+    background: #eef2ff;
+    color: #3730a3;
+    font-size: 12px;
+    font-weight: 700;
+    text-transform: uppercase;
+    letter-spacing: 0.04em;
+  }
+
+  body.page-dashboard .approval-type i {
+    font-size: 12px;
+  }
+
+  body.page-dashboard .approval-type.redemption {
+    background: #fef3c7;
+    color: #92400e;
+  }
+
+  body.page-dashboard .approval-activity {
+    font-weight: 600;
+  }
+
+  body.page-dashboard .approval-stars {
+    font-weight: 700;
+    color: #10b981;
+  }
+
+  body.page-dashboard .approval-stars.negative {
+    color: #ef4444;
+  }
+
+  body.page-dashboard .approval-date {
+    font-size: 12px;
+    color: #94a3b8;
+  }
+
+  body.page-dashboard .approval-proof {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    margin-top: 2px;
+  }
+
+  body.page-dashboard .approval-proof a {
+    color: #002395;
+    font-weight: 600;
+    text-decoration: none;
+  }
+
+  body.page-dashboard .approval-proof a:hover {
+    text-decoration: underline;
+  }
+
+  body.page-dashboard .approval-actions {
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+    justify-content: center;
+  }
+
+  body.page-dashboard .approve-btn,
+  body.page-dashboard .reject-btn {
+    padding: 8px 14px;
+    border-radius: 10px;
+    border: 2px solid transparent;
+    font-size: 13px;
+    font-weight: 600;
+    cursor: pointer;
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    transition: all 0.2s ease;
+  }
+
+  body.page-dashboard .approve-btn {
+    background: linear-gradient(135deg, #22c55e 0%, #16a34a 100%);
+    color: #ffffff;
+    box-shadow: 0 4px 10px rgba(34, 197, 94, 0.3);
+  }
+
+  body.page-dashboard .approve-btn:hover {
+    transform: translateY(-1px);
+    box-shadow: 0 6px 14px rgba(34, 197, 94, 0.4);
+  }
+
+  body.page-dashboard .reject-btn {
+    background: #ffffff;
+    border-color: #fee2e2;
+    color: #b91c1c;
+  }
+
+  body.page-dashboard .reject-btn:hover {
+    background: #fee2e2;
+  }
+
+
+
+  /* Put this near the APPROVALS section */
+
+  /* Star claim cards – cool blue accent */
+  body.page-dashboard .approval-item.approval-stars {
+    border-left: 4px solid #e0f2fe;
+  }
+
+  /* Token Claim (REDEEM) cards – warm yellow accent */
+  body.page-dashboard .approval-item.approval-redeem {
+    border-left: 4px solid #facc15;
+    background: #fffbeb;
+  }
+
+  /* Type pill colors per card type */
+  body.page-dashboard .approval-item.approval-stars .approval-type {
+    background: #eef2ff;
+    color: #3730a3;
+  }
+
+  body.page-dashboard .approval-proof.no-proof {
+    color: #9ca3af;
+  }
+
+  body.page-dashboard .approval-proof.no-proof i {
+    opacity: 0.4;
+  }
+
+  body.page-dashboard .approval-proof.no-proof .approval-proof-link {
+    color: #9ca3af;
+    pointer-events: none;
+    cursor: default;
+  }
+
+  body.page-dashboard .approve-btn:disabled,
+  body.page-dashboard .reject-btn:disabled {
+    opacity: 0.5;
+    cursor: default;
+    box-shadow: none;
+    transform: none;
+  }
+
+
+  body.page-dashboard .approval-item.approval-redeem .approval-type {
+    background: #fef3c7;
+    color: #92400e;
+  }
+
+  body.page-dashboard .approval-stars.positive {
+    color: #10b981;
+  }
+
+
+  body.page-dashboard .approval-id-row {
+    grid-column: 1 / -1;             
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    margin-top: 4px;
+    font-size: 12px;
+    color: #9ca3af;
+  }
+
+  body.page-dashboard .approval-id-label {
+    text-transform: uppercase;
+    letter-spacing: 0.06em;
+    font-weight: 600;
+    color: #6b7280;
+  }
+
+  body.page-dashboard .approval-id-value {
+    font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas,
+      "Liberation Mono", "Courier New", monospace;
+    word-break: break-all;
+  }
+</style>

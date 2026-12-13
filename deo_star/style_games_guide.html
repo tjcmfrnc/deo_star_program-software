@@ -1,0 +1,665 @@
+<style>
+body.page-dashboard .games-guide-command {
+  align-items: center;
+  background: rgba(255, 255, 255, 0.08);
+  border: 1px solid rgba(255, 255, 255, 0.3);
+  border-radius: 6px;
+  color: #ffffff;
+  cursor: pointer;
+  display: inline-flex;
+  font-size: 11px;
+  font-weight: 800;
+  gap: 7px;
+  min-height: 34px;
+  padding: 7px 10px;
+}
+
+body.page-dashboard .games-guide-command:hover,
+body.page-dashboard .games-guide-command:focus-visible {
+  background: #ffffff;
+  border-color: #ffffff;
+  color: #081c34;
+}
+
+body.page-dashboard .games-guide-command:focus-visible {
+  outline: 3px solid rgba(244, 180, 26, 0.48);
+  outline-offset: 2px;
+}
+
+body.page-dashboard #gamesGuideModal .modal-dialog {
+  align-items: center;
+  display: flex;
+  flex: 0 1 880px;
+  height: calc(100% - 32px);
+  margin: 16px auto !important;
+  max-width: 880px;
+  min-height: calc(100% - 32px);
+  padding: 0;
+  width: 100%;
+}
+
+body.page-dashboard #gamesGuideModal .modal-content {
+  background: #ffffff;
+  border: 1px solid #93a4b8;
+  border-radius: 8px;
+  box-shadow: 0 28px 72px rgba(15, 23, 42, 0.32);
+  max-height: calc(100dvh - 32px);
+  overflow: hidden;
+}
+
+body.page-dashboard .games-guide-modal-header {
+  align-items: center;
+  background: #081c34;
+  border-bottom: 3px solid #f4b41a;
+  color: #ffffff;
+  min-height: 112px;
+  padding: 22px 26px;
+}
+
+body.page-dashboard .games-guide-modal-header .btn-close {
+  flex: 0 0 auto;
+  margin: 0 0 0 18px;
+}
+
+body.page-dashboard .games-guide-heading {
+  align-items: center;
+  display: flex;
+  gap: 16px;
+  min-width: 0;
+}
+
+body.page-dashboard .games-guide-heading-icon {
+  align-items: center;
+  background: #f4b41a;
+  border: 3px solid rgba(255, 255, 255, 0.76);
+  border-radius: 50%;
+  color: #081c34;
+  display: flex;
+  flex: 0 0 52px;
+  font-size: 21px;
+  height: 52px;
+  justify-content: center;
+  width: 52px;
+}
+
+body.page-dashboard .games-guide-eyebrow {
+  color: #9bd8ce;
+  display: block;
+  font-size: 9px;
+  font-weight: 850;
+  margin-bottom: 4px;
+  text-transform: uppercase;
+}
+
+body.page-dashboard .games-guide-modal-header h2 {
+  color: #ffffff;
+  font-size: 21px;
+  font-weight: 850;
+  letter-spacing: 0;
+  line-height: 1.2;
+  margin: 0;
+}
+
+body.page-dashboard .games-guide-modal-header p {
+  color: #b8cce0;
+  font-size: 12px;
+  line-height: 1.45;
+  margin: 5px 0 0;
+}
+
+body.page-dashboard .games-guide-body {
+  color: #334155;
+  padding: 0;
+}
+
+body.page-dashboard .games-guide-summary {
+  background: #f7fafc;
+  border-bottom: 1px solid #d8e1eb;
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  padding: 0 24px;
+}
+
+body.page-dashboard .games-guide-summary > div {
+  align-items: center;
+  border-right: 1px solid #d8e1eb;
+  display: flex;
+  gap: 10px;
+  min-width: 0;
+  padding: 16px 14px;
+}
+
+body.page-dashboard .games-guide-summary > div:first-child {
+  padding-left: 0;
+}
+
+body.page-dashboard .games-guide-summary > div:last-child {
+  border-right: 0;
+  padding-right: 0;
+}
+
+body.page-dashboard .games-guide-summary i {
+  color: #0f766e;
+  flex: 0 0 18px;
+  font-size: 16px;
+  text-align: center;
+}
+
+body.page-dashboard .games-guide-summary span,
+body.page-dashboard .games-guide-summary strong {
+  display: block;
+}
+
+body.page-dashboard .games-guide-summary span {
+  color: #64748b;
+  font-size: 10px;
+  line-height: 1.35;
+}
+
+body.page-dashboard .games-guide-summary strong {
+  color: #172033;
+  font-size: 12px;
+}
+
+body.page-dashboard .games-guide-section {
+  border-bottom: 1px solid #d8e1eb;
+  padding: 22px 26px;
+}
+
+body.page-dashboard .games-guide-section:last-child {
+  border-bottom: 0;
+}
+
+body.page-dashboard .games-guide-section-heading {
+  align-items: flex-start;
+  display: grid;
+  gap: 12px;
+  grid-template-columns: 34px minmax(0, 1fr);
+  margin-bottom: 16px;
+}
+
+body.page-dashboard .games-guide-section-heading > span {
+  align-items: center;
+  background: #e6f4f1;
+  border: 1px solid #9bd8ce;
+  border-radius: 50%;
+  color: #0f766e;
+  display: flex;
+  font-size: 9px;
+  font-weight: 850;
+  height: 34px;
+  justify-content: center;
+  width: 34px;
+}
+
+body.page-dashboard .games-guide-section-heading h3 {
+  color: #172033;
+  font-size: 16px;
+  font-weight: 850;
+  letter-spacing: 0;
+  line-height: 1.25;
+  margin: 0;
+}
+
+body.page-dashboard .games-guide-section-heading p {
+  color: #64748b;
+  font-size: 11px;
+  line-height: 1.5;
+  margin: 3px 0 0;
+}
+
+body.page-dashboard .games-guide-flow {
+  border-bottom: 1px solid #d8e1eb;
+  border-top: 1px solid #d8e1eb;
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+
+body.page-dashboard .games-guide-flow li {
+  align-items: flex-start;
+  display: grid;
+  gap: 10px;
+  grid-template-columns: 26px minmax(0, 1fr);
+  min-width: 0;
+  padding: 14px;
+}
+
+body.page-dashboard .games-guide-flow li:nth-child(odd) {
+  border-right: 1px solid #d8e1eb;
+}
+
+body.page-dashboard .games-guide-flow li:nth-child(-n + 2) {
+  border-bottom: 1px solid #d8e1eb;
+}
+
+body.page-dashboard .games-guide-step-number {
+  align-items: center;
+  background: #172033;
+  border-radius: 50%;
+  color: #ffffff;
+  display: flex;
+  font-size: 9px;
+  font-weight: 850;
+  height: 26px;
+  justify-content: center;
+  width: 26px;
+}
+
+body.page-dashboard .games-guide-flow strong,
+body.page-dashboard .games-guide-flow p {
+  display: block;
+}
+
+body.page-dashboard .games-guide-categories {
+  display: grid;
+  gap: 8px;
+  grid-template-columns: repeat(5, minmax(0, 1fr));
+}
+
+body.page-dashboard .games-guide-categories > div {
+  align-items: center;
+  background: #f8fafc;
+  border: 1px solid #d8e1eb;
+  border-radius: 6px;
+  display: flex;
+  gap: 8px;
+  min-width: 0;
+  padding: 10px;
+}
+
+body.page-dashboard .games-guide-categories > div.is-finale {
+  background: #fff8db;
+  border-color: #f4b41a;
+}
+
+body.page-dashboard .games-guide-categories i {
+  color: #0f766e;
+  flex: 0 0 15px;
+  font-size: 13px;
+  text-align: center;
+}
+
+body.page-dashboard .games-guide-categories span,
+body.page-dashboard .games-guide-categories strong {
+  display: block;
+  min-width: 0;
+}
+
+body.page-dashboard .games-guide-categories span {
+  color: #475569;
+  font-size: 9px;
+  line-height: 1.35;
+}
+
+body.page-dashboard .games-guide-categories strong {
+  color: #172033;
+  font-size: 10px;
+  margin-bottom: 2px;
+}
+
+body.page-dashboard .games-guide-flow strong {
+  color: #172033;
+  font-size: 11px;
+}
+
+body.page-dashboard .games-guide-flow p {
+  color: #64748b;
+  font-size: 10px;
+  line-height: 1.45;
+  margin: 3px 0 0;
+}
+
+body.page-dashboard .games-guide-rule,
+body.page-dashboard .games-guide-eligibility {
+  align-items: flex-start;
+  background: #eef6ff;
+  border-left: 3px solid #2563eb;
+  color: #1e3a8a;
+  display: flex;
+  gap: 10px;
+  margin-top: 14px;
+  padding: 11px 12px;
+}
+
+body.page-dashboard .games-guide-rule.is-mp {
+  background: #fff8db;
+  border-left-color: #f4b41a;
+  color: #713f12;
+}
+
+body.page-dashboard .games-guide-rule.is-rotation {
+  background: #f0fdfa;
+  border-left-color: #0f766e;
+  color: #115e59;
+}
+
+body.page-dashboard .games-guide-rule[hidden] {
+  display: none !important;
+}
+
+body.page-dashboard .games-guide-eligibility {
+  background: #ecfdf5;
+  border-left-color: #16a34a;
+  color: #166534;
+  margin-top: 0;
+}
+
+body.page-dashboard .games-guide-rule i,
+body.page-dashboard .games-guide-eligibility i {
+  flex: 0 0 16px;
+  margin-top: 2px;
+  text-align: center;
+}
+
+body.page-dashboard .games-guide-rule p,
+body.page-dashboard .games-guide-eligibility p {
+  font-size: 10px;
+  line-height: 1.5;
+  margin: 0;
+}
+
+body.page-dashboard .games-guide-score-table {
+  border-collapse: collapse;
+  font-size: 10px;
+  width: 100%;
+}
+
+body.page-dashboard .games-guide-score-table th,
+body.page-dashboard .games-guide-score-table td {
+  border-bottom: 1px solid #d8e1eb;
+  padding: 10px 12px;
+  text-align: left;
+}
+
+body.page-dashboard .games-guide-score-table thead th {
+  background: #172033;
+  color: #ffffff;
+  font-size: 9px;
+  font-weight: 850;
+  text-transform: uppercase;
+}
+
+body.page-dashboard .games-guide-score-table tbody td:first-child,
+body.page-dashboard .games-guide-score-table tbody td:last-child,
+body.page-dashboard .games-guide-score-table tfoot {
+  color: #172033;
+  font-weight: 800;
+}
+
+body.page-dashboard .games-guide-score-table th:last-child,
+body.page-dashboard .games-guide-score-table td:last-child {
+  text-align: right;
+  white-space: nowrap;
+}
+
+body.page-dashboard .games-guide-score-table tfoot th,
+body.page-dashboard .games-guide-score-table tfoot td {
+  background: #e6f4f1;
+  border-bottom: 0;
+  color: #115e59;
+}
+
+body.page-dashboard .games-guide-rules-list {
+  display: grid;
+  gap: 0;
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+
+body.page-dashboard .games-guide-list-heading {
+  align-items: center;
+  display: flex;
+  gap: 9px;
+  margin: 18px 2px 6px;
+}
+
+body.page-dashboard .games-guide-list-heading i {
+  color: #0f766e;
+  flex: 0 0 20px;
+  text-align: center;
+}
+
+body.page-dashboard .games-guide-list-heading h4 {
+  color: #172033;
+  font-size: 14px;
+  font-weight: 800;
+  letter-spacing: 0;
+  margin: 0;
+}
+
+body.page-dashboard .games-guide-rules-list li {
+  align-items: flex-start;
+  border-top: 1px solid #e2e8f0;
+  display: grid;
+  gap: 10px;
+  grid-template-columns: 20px minmax(0, 1fr);
+  padding: 10px 2px;
+}
+
+body.page-dashboard .games-guide-rules-list li:last-child {
+  border-bottom: 1px solid #e2e8f0;
+}
+
+body.page-dashboard .games-guide-rules-list i {
+  color: #0f766e;
+  margin-top: 2px;
+  text-align: center;
+}
+
+body.page-dashboard .games-guide-rules-list span {
+  color: #475569;
+  font-size: 10px;
+  line-height: 1.5;
+}
+
+body.page-dashboard .games-guide-participation-list strong {
+  color: #172033;
+}
+
+body.page-dashboard .games-guide-section.is-calendar {
+  background: #f7fafc;
+}
+
+body.page-dashboard .games-guide-section.is-calendar .games-guide-section-heading {
+  margin-bottom: 0;
+}
+
+body.page-dashboard .games-guide-footer {
+  align-items: center;
+  background: #ffffff;
+  border-top: 1px solid #d8e1eb;
+  display: flex;
+  justify-content: space-between;
+  padding: 14px 24px;
+}
+
+body.page-dashboard .games-guide-footer > span {
+  color: #64748b;
+  font-size: 10px;
+}
+
+body.page-dashboard .games-guide-footer > span i {
+  color: #0f766e;
+  margin-right: 5px;
+}
+
+body.page-dashboard .games-guide-footer .btn-primary {
+  background: #002395;
+  border-color: #002395;
+  border-radius: 6px;
+  font-size: 11px;
+  font-weight: 800;
+  min-width: 88px;
+}
+
+body.page-dashboard #gamesGuideModal .games-guide-body,
+body.page-dashboard #gamesGuideModal .games-guide-summary span,
+body.page-dashboard #gamesGuideModal .games-guide-section-heading p,
+body.page-dashboard #gamesGuideModal .games-guide-flow p,
+body.page-dashboard #gamesGuideModal .games-guide-categories span,
+body.page-dashboard #gamesGuideModal .games-guide-rule p,
+body.page-dashboard #gamesGuideModal .games-guide-eligibility p,
+body.page-dashboard #gamesGuideModal .games-guide-score-table td,
+body.page-dashboard #gamesGuideModal .games-guide-rules-list span,
+body.page-dashboard #gamesGuideModal .games-guide-footer > span {
+  color: #000000;
+}
+
+/* Games use a readable system type scale across Relay, Snake, and the guide. */
+body.page-dashboard #tab-games,
+body.page-dashboard #gamesGuideModal {
+  font-family: system-ui, -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
+  font-size: 14px;
+  line-height: 1.5;
+  text-rendering: optimizeLegibility;
+  -webkit-font-smoothing: antialiased;
+}
+
+body.page-dashboard #tab-games button,
+body.page-dashboard #gamesGuideModal button {
+  font-family: inherit;
+}
+
+body.page-dashboard #tab-games p {
+  font-size: 13px;
+  line-height: 1.55;
+}
+
+body.page-dashboard #tab-games small {
+  font-size: 11px;
+  line-height: 1.4;
+}
+
+body.page-dashboard #tab-games .games-view-tab strong {
+  font-size: 14px;
+}
+
+body.page-dashboard #tab-games .games-view-tab small {
+  font-size: 12px;
+}
+
+body.page-dashboard #tab-games .games-view-tab em {
+  font-size: 10px;
+}
+
+body.page-dashboard #tab-games .games-header-main p,
+body.page-dashboard #tab-games .snake-header-main p {
+  font-size: 14px;
+}
+
+body.page-dashboard #tab-games .games-header-label,
+body.page-dashboard #tab-games .games-kicker,
+body.page-dashboard #tab-games .game-puzzle-badge,
+body.page-dashboard #tab-games .snake-run-status > span,
+body.page-dashboard #tab-games .games-winner-meta {
+  font-size: 11px;
+  line-height: 1.4;
+}
+
+body.page-dashboard #tab-games .games-week-status,
+body.page-dashboard #tab-games .games-state-pill,
+body.page-dashboard #tab-games .games-reward-chip,
+body.page-dashboard #tab-games .games-ready-facts span,
+body.page-dashboard #tab-games .game-fragment-heading {
+  font-size: 12px;
+}
+
+body.page-dashboard #tab-games .games-active-note,
+body.page-dashboard #tab-games .games-submit-row > span,
+body.page-dashboard #tab-games .games-mission-empty span,
+body.page-dashboard #tab-games .snake-disabled-notice span,
+body.page-dashboard #tab-games .snake-end-command {
+  font-size: 13px;
+}
+
+body.page-dashboard #tab-games .game-fragment-category,
+body.page-dashboard #tab-games .games-signal-slot > span,
+body.page-dashboard #tab-games .games-signal-slot > small,
+body.page-dashboard #tab-games .games-journey-category,
+body.page-dashboard #tab-games .games-journey-day em,
+body.page-dashboard #tab-games .games-winner-metrics span,
+body.page-dashboard #tab-games .games-winner-crew span,
+body.page-dashboard #tab-games .snake-live-hud small,
+body.page-dashboard #tab-games .snake-engine-note,
+body.page-dashboard #tab-games .snake-hall-score span {
+  font-size: 11px;
+  line-height: 1.4;
+}
+
+body.page-dashboard #tab-games .game-clue-list li,
+body.page-dashboard #tab-games .games-team-stats span,
+body.page-dashboard #tab-games .games-week-points span,
+body.page-dashboard #tab-games .snake-personal-grid span {
+  font-size: 12px;
+  line-height: 1.45;
+}
+
+body.page-dashboard #tab-games .game-clue-list li > span,
+body.page-dashboard #tab-games .game-option-key,
+body.page-dashboard #tab-games .games-roster-avatar,
+body.page-dashboard #tab-games .snake-hall-score span {
+  font-size: 10px;
+}
+
+body.page-dashboard #tab-games .game-fragment > p,
+body.page-dashboard #tab-games .games-roster-member strong,
+body.page-dashboard #tab-games .games-journey-label,
+body.page-dashboard #tab-games .games-winners-empty strong,
+body.page-dashboard #tab-games .snake-hall-empty strong {
+  font-size: 13px;
+}
+
+body.page-dashboard #tab-games .game-option strong,
+body.page-dashboard #tab-games .games-winner-metrics strong,
+body.page-dashboard #tab-games .snake-personal-grid strong,
+body.page-dashboard #tab-games .snake-hall-player strong {
+  font-size: 14px;
+}
+
+body.page-dashboard #gamesGuideModal .games-guide-eyebrow,
+body.page-dashboard #gamesGuideModal .games-guide-section-heading > span,
+body.page-dashboard #gamesGuideModal .games-guide-step-number,
+body.page-dashboard #gamesGuideModal .games-guide-score-table thead th {
+  font-size: 11px;
+}
+
+body.page-dashboard #gamesGuideModal .games-guide-modal-header p,
+body.page-dashboard #gamesGuideModal .games-guide-summary strong {
+  font-size: 14px;
+}
+
+body.page-dashboard #gamesGuideModal .games-guide-summary span,
+body.page-dashboard #gamesGuideModal .games-guide-flow p,
+body.page-dashboard #gamesGuideModal .games-guide-categories strong,
+body.page-dashboard #gamesGuideModal .games-guide-footer > span {
+  font-size: 12px;
+  line-height: 1.5;
+}
+
+body.page-dashboard #gamesGuideModal .games-guide-section-heading h3 {
+  font-size: 18px;
+}
+
+body.page-dashboard #gamesGuideModal .games-guide-section-heading p,
+body.page-dashboard #gamesGuideModal .games-guide-flow strong,
+body.page-dashboard #gamesGuideModal .games-guide-rule p,
+body.page-dashboard #gamesGuideModal .games-guide-eligibility p,
+body.page-dashboard #gamesGuideModal .games-guide-rules-list span {
+  font-size: 13px;
+  line-height: 1.55;
+}
+
+body.page-dashboard #gamesGuideModal .games-guide-categories span,
+body.page-dashboard #gamesGuideModal .games-guide-score-table {
+  font-size: 12px;
+  line-height: 1.5;
+}
+
+body.page-dashboard #gamesGuideModal .games-guide-footer .btn-primary {
+  font-size: 13px;
+}
+</style>

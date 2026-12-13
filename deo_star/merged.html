@@ -1,0 +1,90 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Star Recognition Program</title>
+
+  <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
+  <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.2/dist/css/bootstrap.min.css" rel="stylesheet">
+  <script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.2/dist/js/bootstrap.bundle.min.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.1/dist/chart.umd.min.js"></script>
+  <script>
+    window.__FIREBASE_AUTH_CONFIG = <?!= FIREBASE_CLIENT_CONFIG_JSON ?>;
+  </script>
+  <?!= include('style_landing'); ?>
+  <?!= include('style_notifications'); ?>
+  <?!= include('style_dashboard_core'); ?>
+  <?!= include('style_profile'); ?>
+  <?!= include('style_leaderboard'); ?>
+  <?!= include('style_dashboard_responsive'); ?>
+  <?!= include('style_admin_approvals'); ?>
+  <?!= include('style_catalog'); ?>
+  <?!= include('style_admin_directory'); ?>
+  <?!= include('style_redeem'); ?>
+  <?!= include('style_admin_requests'); ?>
+  <?!= include('style_app_modals'); ?>
+  <?!= include('style_admin_engagement'); ?>
+  <?!= include('style_claim_form'); ?>
+  <?!= include('style_stars_summary'); ?>
+  <?!= include('style_version_support'); ?>
+  <?!= include('style_member_updates'); ?>
+  <?!= include('style_claim_workspace'); ?>
+  <?!= include('style_announcements'); ?>
+  <?!= include('style_calendar'); ?>
+  <?!= include('style_groups'); ?>
+  <?!= include('style_games_relay'); ?>
+  <?!= include('style_games_snake'); ?>
+  <?!= include('style_games_admin'); ?>
+  <?!= include('style_games_guide'); ?>
+  <?!= include('style_games_responsive'); ?>
+  <?!= include('style_modal_motion'); ?>
+  <?!= include('style_auth'); ?>
+  <?!= include('style_login_migration'); ?>
+</head>
+<body class="page-landing">
+  <?!= include('view_auth'); ?>
+  <?!= include('view_modal_login_migration'); ?>
+  <?!= include('view_landing'); ?>
+  <?!= include('view_dashboard_open'); ?>
+  <?!= include('view_profile'); ?>
+  <?!= include('view_redeem'); ?>
+  <?!= include('view_leaderboard'); ?>
+  <?!= include('view_games'); ?>
+  <?!= include('view_admin'); ?>
+  <?!= include('view_dashboard_close'); ?>
+  <?!= include('view_modal_game_guide'); ?>
+  <?!= include('view_modal_catalog'); ?>
+  <?!= include('view_modal_announcements'); ?>
+  <?!= include('view_modal_calendar'); ?>
+  <?!= include('view_modal_groups'); ?>
+  <?!= include('view_modal_admin'); ?>
+  <?!= include('view_modal_admin_engagement'); ?>
+  <?!= include('view_modal_member_updates'); ?>
+  <?!= include('view_modal_information'); ?>
+  <?!= include('view_modal_profile_avatar'); ?>
+  <?!= include('script_app_core'); ?>
+  <?!= include('script_login_migration'); ?>
+  <?!= include('script_member_updates'); ?>
+  <?!= include('script_admin_approval_filters'); ?>
+  <?!= include('script_catalog'); ?>
+  <?!= include('script_profile'); ?>
+  <?!= include('script_admin_core'); ?>
+  <?!= include('script_admin_requests'); ?>
+  <?!= include('script_admin_approvals'); ?>
+  <?!= include('script_admin_groups'); ?>
+  <?!= include('script_admin_directory'); ?>
+  <?!= include('script_admin_engagement'); ?>
+  <?!= include('script_daily_checkin'); ?>
+  <?!= include('script_leaderboard'); ?>
+  <?!= include('script_admin_catalog'); ?>
+  <?!= include('script_announcements'); ?>
+  <?!= include('script_calendar'); ?>
+  <?!= include('script_app_support'); ?>
+  <?!= include('script_games_relay'); ?>
+  <?!= include('script_games_snake'); ?>
+  <?!= include('script_star_overlay'); ?>
+  <?!= include('script_notifications'); ?>
+  <?!= include('script_app_navigation'); ?>
+</body>
+</html>

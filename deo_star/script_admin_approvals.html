@@ -1,0 +1,490 @@
+<script>
+async function loadAdminApprovals(page = 1, opts = {}) {
+  const overlay = (opts.overlay !== false);
+  const toast   = (opts.toast   !== false);
+  const force   = !!opts.force;
+
+  const approvalsRoot = document.getElementById('admin-approvals');
+  if (!force && approvalsRoot && !isVisible_(approvalsRoot)) return;
+
+  if (overlay) showOverlay(true);
+
+  try {
+    window.ADMIN_APPROVALS_FILTER = window.ADMIN_APPROVALS_FILTER || {};
+    const f = window.ADMIN_APPROVALS_FILTER;
+
+    const statusNormalized = normalizeAllFilterValue(f.status);
+    const typeUpper = String(normalizeAllFilterValue(f.type) || '').trim().toUpperCase();
+
+    const uiPageSize = Number(window.__ADMIN_APPROVALS_PAGE_SIZE || 10);
+
+    // IMPORTANT: if type filter is active, do bulk fetch then local paginate.
+    const useBulk = (typeUpper === 'REDEEM' || typeUpper === 'STARS');
+
+    // Cache key includes the filters that affect the dataset
+    const cacheKey = stableStringify_({
+      status: String(statusNormalized || ''),
+      type:   String(typeUpper || ''),
+      search: String((f.search || '')).trim().toLowerCase()
+    });
+
+    let filteredAll = null;
+    let metaForDropdowns = null;
+
+    if (useBulk && !force && window.__adminApprovalsBulkCache.key === cacheKey && adminIsFresh_('approvals')) {
+      filteredAll = window.__adminApprovalsBulkCache.rows || [];
+      metaForDropdowns = window.__adminApprovalsBulkCache.meta || null;
+    } else {
+      const payload = {
+        page: 1,
+        pageSize: Number(window.__ADMIN_APPROVALS_BULK_FETCH || 800),
+        search: f.search || '',
+        status: statusNormalized
+        // NOTE: type is intentionally NOT sent because your backend currently paginates before type filtering.
+        // We handle type filtering client-side in bulk mode to keep pagination correct.
+      };
+
+      const res = await gas('api_listApprovals_secure', payload);
+      if (!res || !res.ok) {
+        throw new Error((res && res.error && res.error.message) || 'Failed to load approvals');
+      }
+
+      const pageInfo = extractApprovalsPageInfo_(res);
+      metaForDropdowns = res.meta || null;
+
+      // Apply type + (optional) client-side search, then paginate locally
+      filteredAll = approvalsApplyTypeAndSearch_(pageInfo.items || [], f);
+
+      window.__adminApprovalsBulkCache = {
+        key: cacheKey,
+        at: Date.now(),
+        rows: filteredAll,
+        meta: metaForDropdowns
+      };
+
+      adminMarkFetched_('approvals');
+    }
+
+    if (useBulk) {
+      const total = filteredAll.length;
+      const maxPage = Math.max(1, Math.ceil(total / uiPageSize));
+
+      // Clamp page to valid range
+      let safePage = Number(page || 1);
+      if (safePage < 1) safePage = 1;
+      if (safePage > maxPage) safePage = maxPage;
+
+      const startIdx = (safePage - 1) * uiPageSize;
+      const endIdx   = Math.min(startIdx + uiPageSize, total);
+      const slice    = filteredAll.slice(startIdx, endIdx);
+
+      window.__adminApprovalsPage  = safePage;
+      window.__adminApprovalsTotal = total;
+      window.__ADMIN_APPROVALS_PAGE_SIZE = uiPageSize;
+
+      window.__adminApprovalsLastItems = slice;
+
+      renderAdminApprovals(slice);
+      renderAdminApprovalsPager_({ total, page: safePage, pageSize: uiPageSize }, slice.length);
+      initAdminApprovalsFilter(metaForDropdowns);
+
+      return slice;
+    }
+
+    {
+      const payload = {
+        page,
+        pageSize: uiPageSize,
+        search: f.search || '',
+        status: statusNormalized
+      };
+
+      const res = await gas('api_listApprovals_secure', payload);
+      if (!res || !res.ok) {
+        throw new Error((res && res.error && res.error.message) || 'Failed to load approvals');
+      }
+
+      const pageInfo = extractApprovalsPageInfo_(res);
+
+      window.__adminApprovalsPage  = pageInfo.page;
+      window.__ADMIN_APPROVALS_PAGE_SIZE = pageInfo.pageSize;
+      window.__adminApprovalsTotal = pageInfo.total;
+
+      const items = pageInfo.items || [];
+
+      window.__adminApprovalsLastItems = items;
+
+      renderAdminApprovals(items);
+      renderAdminApprovalsPager_(pageInfo, items.length);
+      initAdminApprovalsFilter(res.meta);
+
+      adminMarkFetched_('approvals');
+      return items;
+    }
+
+  } catch (e) {
+    console.error(e);
+    if (toast) safeToast(e.message || 'Error loading approvals', 'danger');
+    throw e;
+  } finally {
+    if (overlay) showOverlay(false);
+  }
+}
+
+function renderAdminApprovals(list) {
+  const root = document.getElementById('adminApprovalsList');
+  const tpl  = document.getElementById('tmplAdminApprovalItem');
+  if (!root || !tpl) return;
+
+  root.innerHTML = '';
+
+  // Helper to pick the first non-empty candidate
+  const pick = (...candidates) => {
+    for (const c of candidates) {
+      if (c === undefined || c === null) continue;
+      const v = (typeof c === 'function') ? c() : c;
+      if (v !== undefined && v !== null && String(v).trim() !== '') {
+        return v;
+      }
+    }
+    return '';
+  };
+
+  (list || []).forEach(a => {
+    if (!a) return;
+    const node = tpl.content.firstElementChild.cloneNode(true);
+
+    // ---------- identity ----------
+    const name = pick(
+      a.name,
+      a.userName,
+      a.memberName,
+      () => a.user && a.user.name,
+      () => a.member && a.member.name,
+      a.email,
+      'Unknown'
+    );
+    const email = pick(
+      a.email,
+      a.userEmail,
+      a.memberEmail,
+      () => a.user && a.user.email,
+      () => a.member && a.member.email,
+      ''
+    );
+
+    const claimId = a.id || a.claimId || a.requestId || '';
+    node.dataset.claimId = claimId;
+
+        // ---------- ID display ----------
+    const idRowEl   = node.querySelector('.approval-id-row');
+    const idValueEl = node.querySelector('.approval-id-value');
+
+    if (idRowEl) {
+      if (claimId) {
+        if (idValueEl) idValueEl.textContent = claimId;
+      } else {
+        // hide the row entirely if there's no ID
+        idRowEl.style.display = 'none';
+      }
+    }
+
+    const avatarEl = node.querySelector('.approval-avatar');
+    const nameEl   = node.querySelector('.approval-user-name');
+    const emailEl  = node.querySelector('.approval-user-email');
+
+    if (avatarEl) avatarEl.textContent = initials(name, email);
+    if (nameEl)   nameEl.textContent   = name;
+    if (emailEl)  emailEl.textContent  = email || '—';
+
+    // ---------- REDEEM detection ----------
+    const activityCode = pick(
+      a.activityCode,
+      a.ActivityCode,
+      a.activity_code,
+      ''
+    );
+    const isRedeem = String(activityCode || '').trim().toUpperCase() === 'REDEEM';
+
+    node.classList.add(isRedeem ? 'approval-redeem' : 'approval-stars');
+
+    // ---------- type (Star Claim / Token Claim / etc.) ----------
+    let kind = pick(
+      a.typeLabel,
+      a.type,
+      a.kind,
+      a.activityType,
+      a.claimType,
+      'Star Claim'
+    );
+
+    const typeLabelEl = node.querySelector('.approval-type-label');
+    const typeIconEl  = node.querySelector('.approval-type-icon');
+
+    if (isRedeem) {
+      kind = 'Token Claim';
+    }
+
+    if (typeLabelEl) typeLabelEl.textContent = kind;
+
+    if (typeIconEl) {
+      const k = String(kind).toLowerCase();
+      if (k.includes('token') || k.includes('redeem') || k.includes('reward')) {
+        typeIconEl.className = 'fa-solid fa-ticket approval-type-icon';
+      } else if (k.includes('adjust') || k.includes('manual')) {
+        typeIconEl.className = 'fa-solid fa-scale-balanced approval-type-icon';
+      } else {
+        typeIconEl.className = 'fa-solid fa-star approval-type-icon';
+      }
+    }
+
+    // ---------- activity + subtype ----------
+    const activity = pick(
+      a.activity,
+      a.activityLabel,
+      a.activityCode,
+      a.reason,
+      a.description,
+      a.note,
+      ''
+    );
+    const actEl = node.querySelector('.approval-activity');
+    if (actEl) actEl.textContent = activity || '—';
+
+    // Subtype / reward details (e.g., "Badminton String ×1")
+    const subtype = pick(
+      a.subtype,
+      a.rewardName,
+      a.rewardLabel,
+      a.itemName,
+      ''
+    );
+
+    if (isRedeem && subtype) {
+      let subEl = node.querySelector('.approval-reward-subtype');
+      if (!subEl) {
+        subEl = document.createElement('div');
+        subEl.className = 'approval-reward-subtype text-muted small';
+        if (actEl) actEl.insertAdjacentElement('afterend', subEl);
+      }
+      subEl.textContent = subtype;
+    }
+
+    // ---------- stars ----------
+    const starsRaw = pick(
+      a.totalStars,
+      a.stars,
+      a.points,
+      a.amount,
+      0
+    );
+    const starsNum = Number(starsRaw || 0);
+    const starsEl  = node.querySelector('.approval-stars');
+
+    if (starsEl) {
+      const abs = Math.abs(starsNum);
+      const prefix = starsNum > 0 ? '+' : (starsNum < 0 ? '−' : '');
+      starsEl.textContent = `${prefix}${abs}★`;
+      starsEl.classList.toggle('positive', starsNum > 0);
+      starsEl.classList.toggle('negative', starsNum < 0);
+    }
+
+    // ---------- date + status badge ----------
+    const dateLabel = pick(
+      a.dateLabel,
+      () => fmtDateShort(a.created),
+      () => fmtDateShort(a.createdAt),
+      () => fmtDateShort(a.timestamp),
+      () => fmtDateShort(a.date),
+      '—'
+    );
+    const statusRaw = pick(
+      a.status,
+      a.state,
+      a.approvalStatus,
+      ''
+    );
+    const status = String(statusRaw || '').trim();
+    const statusCls = statusBadgeClass(status);
+    const dateEl = node.querySelector('.approval-date');
+
+    if (dateEl) {
+      dateEl.innerHTML = `
+        <span class="approval-date-text">${dateLabel || '—'}</span>
+        ${
+          status
+            ? `<span class="status-badge ${statusCls}">${status}</span>`
+            : ''
+        }
+      `;
+    }
+
+    // ---------- proof / reference ----------
+    const proofUrl = pick(
+      a.proofURL,  // ⬅ supports capital "URL" from your API
+      a.proofUrl,
+      a.url,
+      a.link,
+      a.viewUrl,
+      ''
+    );
+    const proofLabel = pick(
+      a.proofLabel,
+      () => (isDateLike_(a.timestamp) ? fmtLedgerTimeStamp(a.timestamp) : ''),
+      a.jiraKey,
+      proofUrl && 'View proof',
+      ''
+    );
+
+    const proofWrap = node.querySelector('.approval-proof');
+    const linkEl    = node.querySelector('.approval-proof-link');
+
+    if (linkEl) {
+      if (proofUrl) {
+        linkEl.href = proofUrl;
+        linkEl.textContent = proofLabel || 'View proof';
+        if (proofWrap) proofWrap.classList.remove('no-proof');
+      } else if (proofLabel) {
+        linkEl.removeAttribute('href');
+        linkEl.textContent = proofLabel;
+        if (proofWrap) proofWrap.classList.remove('no-proof');
+      } else {
+        linkEl.textContent = 'No proof attached';
+        if (proofWrap) proofWrap.classList.add('no-proof');
+      }
+    }
+
+    // make approvalNote visible as tooltip
+    const note = pick(a.approvalNote, a.note, '');
+    if (note) {
+      node.title = note;
+    }
+
+    // ---------- actions (Approve / Reject) ----------
+    const approveBtn = node.querySelector('.approve-btn');
+    const rejectBtn  = node.querySelector('.reject-btn');
+    const actions    = node.querySelector('.approval-actions');
+
+    const statusLc  = status.toLowerCase();
+    const isPending =
+      statusLc === 'pending' ||
+      statusLc === 'submitted';
+
+    if (approveBtn) {
+      approveBtn.dataset.approvalId = claimId;
+      approveBtn.style.display = isPending ? '' : 'none';
+      approveBtn.disabled = !isPending;
+    }
+
+    if (rejectBtn) {
+      rejectBtn.dataset.approvalId = claimId;
+      rejectBtn.style.display = isPending ? '' : 'none';
+      rejectBtn.disabled = !isPending;
+    }
+
+    if (actions) {
+      actions.style.display = isPending ? 'flex' : 'none';
+    }
+    root.appendChild(node);
+  });
+
+  // Pending counter
+  // const pendingCount = (list || []).filter(a => {
+  //   const s = String(a && a.status || '').trim().toLowerCase();
+  //   return s === 'pending' || s === 'submitted';
+  // }).length;
+
+  // const statEl = document.getElementById('adminStatPending');
+  // if (statEl) {
+  //   const f = window.ADMIN_APPROVALS_FILTER || {};
+  //   if (!approvalsWantsGlobalPendingStat_(f)) {
+  //     statEl.textContent = pendingCount;
+  //   }
+  // }
+  wireApprovalActionButtons();
+  refreshAdminPendingStatAll_({ force: false }).catch(() => {});
+
+}
+
+
+function wireApprovalActionButtons() {
+  const container = document.getElementById('admin-approvals');
+  if (!container) return;
+
+  const approveBtns = container.querySelectorAll('.approve-btn');
+  const rejectBtns  = container.querySelectorAll('.reject-btn');
+
+  approveBtns.forEach(btn => {
+    if (btn.__wired) return;
+    btn.__wired = true;
+
+    btn.addEventListener('click', async () => {
+      const wrapper = btn.closest('.approval-item');
+      const id = btn.dataset.approvalId || (wrapper && wrapper.dataset.claimId) || '';
+      if (!id) return;
+      const ok = await appConfirm('Approve this request?', {
+      title: 'Approve this request?'
+    });
+    if (!ok) return;
+
+      try {
+        showOverlay(true);
+
+        const res = await gas('api_approveApproval_secure', { id });
+
+        if (!res || !res.ok) {
+          throw new Error((res && res.error && res.error.message) || 'Failed to approve');
+        }
+
+        safeToast('Request approved', 'success');
+        await loadAdminApprovals(window.__adminApprovalsPage || 1);
+        refreshAdminPendingStatAll_({ force: true }).catch(() => {});
+        await refreshAfterApprovalChange();
+
+      } catch (e) {
+        console.error(e);
+        safeToast(e.message || 'Error approving request', 'danger');
+      } finally {
+        showOverlay(false);
+      }
+    });
+  });
+
+  rejectBtns.forEach(btn => {
+    if (btn.__wired) return;
+    btn.__wired = true;
+
+    btn.addEventListener('click', async () => {
+      const wrapper = btn.closest('.approval-item');
+      const id = btn.dataset.approvalId || (wrapper && wrapper.dataset.claimId) || '';
+      if (!id) return;
+      const ok = await appConfirm('Reject this request?', {
+        title: 'Reject this request?'
+      });
+      if (!ok) return;
+      
+
+      try {
+        showOverlay(true);
+
+        const res = await gas('api_rejectApproval_secure', { id, note: '' });
+
+        if (!res || !res.ok) {
+          throw new Error((res && res.error && res.error.message) || 'Failed to reject');
+        }
+
+        safeToast('Request rejected', 'success');
+        await loadAdminApprovals(window.__adminApprovalsPage || 1);
+        refreshAdminPendingStatAll_({ force: true }).catch(() => {});
+        await refreshAfterApprovalChange();
+
+      } catch (e) {
+        console.error(e);
+        safeToast(e.message || 'Error rejecting request', 'danger');
+      } finally {
+        showOverlay(false);
+      }
+    });
+  });
+}
+</script>

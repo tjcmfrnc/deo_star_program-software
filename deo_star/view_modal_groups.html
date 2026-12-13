@@ -1,0 +1,123 @@
+  <!-- Admin Groups: Add / Edit Group Modal -->
+  <div class="modal fade admin-directory-modal admin-group-modal" id="adminGroupModal" tabindex="-1" aria-hidden="true">
+    <div class="modal-dialog modal-dialog-centered modal-lg">
+      <div class="modal-content">
+        <div class="modal-header">
+          <div>
+            <h5 class="modal-title" id="adminGroupModalTitle">
+              <i class="fa-solid fa-people-group"></i>
+              New Group
+            </h5>
+            <small class="d-block mt-1" id="adminGroupModalSubtitle">Create a member group badge.</small>
+          </div>
+          <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
+        </div>
+
+        <form id="adminGroupForm" autocomplete="off">
+          <div class="modal-body">
+            <input type="hidden" id="adminGroupId" value="">
+            <div class="row g-4">
+              <div class="col-md-7">
+                <div class="mb-3">
+                  <label class="form-label" for="adminGroupName">Group name <span class="text-danger">*</span></label>
+                  <input type="text" class="form-control" id="adminGroupName" maxlength="60" required placeholder="Quality Champions">
+                </div>
+
+                <div class="row g-3">
+                  <div class="col-sm-5">
+                    <label class="form-label" for="adminGroupCode">Badge code <span class="text-danger">*</span></label>
+                    <input type="text" class="form-control text-uppercase" id="adminGroupCode" maxlength="12" required placeholder="QC">
+                  </div>
+                  <div class="col-sm-7">
+                    <label class="form-label" for="adminGroupIcon">Badge icon</label>
+                    <select class="form-select" id="adminGroupIcon">
+                      <option value="fa-people-group">People group</option>
+                      <option value="fa-star">Star</option>
+                      <option value="fa-bolt">Bolt</option>
+                      <option value="fa-rocket">Rocket</option>
+                      <option value="fa-gem">Gem</option>
+                      <option value="fa-shield-halved">Shield</option>
+                      <option value="fa-lightbulb">Lightbulb</option>
+                      <option value="fa-trophy">Trophy</option>
+                    </select>
+                  </div>
+                </div>
+              </div>
+
+              <div class="col-md-5">
+                <div class="admin-group-preview-panel">
+                  <span class="admin-group-preview-label">Badge preview</span>
+                  <div id="adminGroupBadgePreview" class="admin-group-badge-preview"></div>
+                </div>
+
+                <div class="admin-group-color-field">
+                  <label class="form-label" for="adminGroupColor">Badge color</label>
+                  <input type="color" class="form-control form-control-color" id="adminGroupColor" value="#2563eb" title="Choose group badge color">
+                </div>
+
+                <div class="form-check form-switch mt-4">
+                  <input class="form-check-input" type="checkbox" role="switch" id="adminGroupEnabled" checked>
+                  <label class="form-check-label" for="adminGroupEnabled">Display this group badge</label>
+                </div>
+              </div>
+            </div>
+          </div>
+
+          <div class="modal-footer">
+            <button type="button" class="btn btn-light" data-bs-dismiss="modal">Cancel</button>
+            <button type="submit" class="btn btn-primary" id="adminGroupSaveBtn">
+              <i class="fa-solid fa-floppy-disk"></i>
+              Save Group
+            </button>
+          </div>
+        </form>
+      </div>
+    </div>
+  </div>
+
+
+  <!-- Admin Groups: Assign Member Modal -->
+  <div class="modal fade admin-directory-modal admin-group-modal" id="adminGroupMemberModal" tabindex="-1" aria-hidden="true">
+    <div class="modal-dialog modal-dialog-centered">
+      <div class="modal-content">
+        <div class="modal-header">
+          <div>
+            <h5 class="modal-title" id="adminGroupMemberModalTitle">
+              <i class="fa-solid fa-user-tag"></i>
+              Assign Member
+            </h5>
+          </div>
+          <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
+        </div>
+
+        <form id="adminGroupMemberForm" autocomplete="off">
+          <div class="modal-body">
+            <input type="hidden" id="adminGroupMemberMode" value="add">
+            <div class="mb-3">
+              <label class="form-label" for="adminGroupMemberEmail">Member email <span class="text-danger">*</span></label>
+              <input type="email" class="form-control" id="adminGroupMemberEmail" list="adminGroupMemberSuggestions" required placeholder="member@xinyxsemicon.com">
+              <datalist id="adminGroupMemberSuggestions"></datalist>
+            </div>
+
+            <div class="mb-3">
+              <label class="form-label" for="adminGroupMemberName">Display name</label>
+              <input type="text" class="form-control" id="adminGroupMemberName" maxlength="100" placeholder="Resolved automatically when available">
+            </div>
+
+            <div>
+              <label class="form-label" for="adminGroupMemberGroup">Group <span class="text-danger">*</span></label>
+              <select class="form-select" id="adminGroupMemberGroup" required></select>
+            </div>
+          </div>
+
+          <div class="modal-footer">
+            <button type="button" class="btn btn-light" data-bs-dismiss="modal">Cancel</button>
+            <button type="submit" class="btn btn-primary" id="adminGroupMemberSaveBtn">
+              <i class="fa-solid fa-user-check"></i>
+              Save Assignment
+            </button>
+          </div>
+        </form>
+      </div>
+    </div>
+  </div>

@@ -1,0 +1,149 @@
+<style>
+/* ===================================
+    DASHBOARD STYLES (SCOPED)
+    =================================== */
+
+  /* Reset & Base Styles */
+  body.page-dashboard * {
+    margin: 0;
+    /* padding: 0; */
+    box-sizing: border-box;
+  }
+
+  body.page-dashboard {
+    font-family: 'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
+    background: linear-gradient(135deg, #cbd5e1 0%, #cbd5e1 100%);
+    min-height: 100vh;
+    padding: 20px; /* Reduced padding */
+  }
+
+  /* Dashboard Wrapper */
+  body.page-dashboard .dashboard-wrapper {
+    max-width: 100%;
+    width: 100%;
+    margin: 0; 
+  }
+
+  /* ===================================
+    NAVIGATION TABS
+    =================================== */
+  body.page-dashboard .nav-container {
+    background: rgba(255, 255, 255, 0.94);
+    backdrop-filter: blur(14px);
+    border: 1px solid rgba(203, 213, 225, 0.82);
+    border-radius: 16px;
+    padding: 6px;
+    box-shadow: 0 12px 32px rgba(15, 23, 42, 0.14);
+    margin-bottom: 20px;
+    max-width: min(860px, 96%);
+    margin-left: auto;
+    margin-right: auto;
+    overflow-x: auto;
+    overflow-y: hidden;
+  }
+
+  body.page-dashboard #tabs {
+    display: flex;
+    gap: 4px;
+    list-style: none;
+    flex-wrap: nowrap;
+    min-width: 0;
+  }
+
+  body.page-dashboard #tabs .nav-item {
+    flex: 1 1 0;
+    min-width: 100px;
+  }
+
+
+  body.page-dashboard #tabs .nav-link {
+    width: 100%;
+    min-height: 44px;
+    padding: 10px 18px;
+    border: 1px solid #edf1f6;
+    background: rgba(248, 250, 252, 0.78);
+    box-shadow: none;
+    color: #5b6678;
+    font-size: 14px;
+    font-weight: 650;
+    letter-spacing: 0.01em;
+    border-radius: 10px;
+    cursor: pointer;
+    transition: background-color 180ms ease, border-color 180ms ease, box-shadow 180ms ease, color 180ms ease, transform 180ms ease;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    white-space: nowrap; /* Prevent text wrapping */
+  }
+
+  @media (hover: hover) and (pointer: fine) {
+    body.page-dashboard #tabs .nav-link:hover:not(.active) {
+      color: #0b2f88;
+      background: #f3f6fb;
+      border-color: #dce4ef;
+      box-shadow: 0 4px 12px rgba(15, 23, 42, 0.07);
+      transform: translateY(-1px);
+    }
+  }
+
+  body.page-dashboard #tabs .nav-link:focus-visible {
+    border-color: #3157c9;
+    outline: 3px solid rgba(49, 87, 201, 0.25);
+    outline-offset: 2px;
+  }
+
+  body.page-dashboard #tabs .nav-link:active {
+    box-shadow: inset 0 1px 3px rgba(15, 23, 42, 0.1);
+    transform: translateY(0);
+  }
+
+  body.page-dashboard #tabs .nav-link.active {
+    color: white;
+    background: linear-gradient(135deg, #123b9f 0%, #002395 100%);
+    border-color: #002395;
+    box-shadow: 0 6px 14px rgba(0, 35, 149, 0.24);
+    transform: none;
+  }
+
+  /* ===================================
+    CONTENT AREA
+    =================================== */
+  body.page-dashboard .content-area {
+    padding: 30px;
+    background: #e2e8f0;
+    border-radius: 16px;
+    min-height: calc(100vh - 140px); /* Takes remaining screen height */
+    box-shadow: 0 4px 20px rgba(0, 0, 0, 0.1);
+  }
+
+  body.page-dashboard .tab-content {
+    display: none;
+  }
+
+  body.page-dashboard .tab-content.active {
+    display: block;
+    animation: fadeIn 0.3s ease;
+  }
+
+  @keyframes fadeIn {
+    from {
+      opacity: 0;
+      transform: translateY(10px);
+    }
+    to {
+      opacity: 1;
+      transform: translateY(0);
+    }
+  }
+
+  body.page-dashboard h2 {
+    color: #000000;
+    margin-bottom: 16px;
+    font-size: 24px;
+  }
+
+  body.page-dashboard p {
+    color: white;
+    line-height: 2.2;
+  }
+</style>

@@ -1,0 +1,526 @@
+<script>
+function announcementItems_(item) {
+  if (item && Array.isArray(item.items)) {
+    return item.items.map(x => String(x || '').trim()).filter(Boolean);
+  }
+  return String((item && item.details) || '')
+    .replace(/\r\n?/g, '\n')
+    .split('\n')
+    .map(line => line.replace(/^\s*[-*]\s*/, '').trim())
+    .filter(Boolean);
+}
+
+function announcementDateLabel_(value, includeTime = false) {
+  const date = new Date(value || '');
+  if (!Number.isFinite(+date)) return '';
+  const options = {
+    month: 'short',
+    day: 'numeric',
+    year: 'numeric'
+  };
+  if (includeTime) {
+    options.hour = 'numeric';
+    options.minute = '2-digit';
+  }
+  return date.toLocaleString('en-US', options);
+}
+
+function announcementMonthLabel_(value) {
+  const date = new Date(value || '');
+  if (!Number.isFinite(+date)) return '';
+  return date.toLocaleDateString('en-US', { month: 'long', year: 'numeric' });
+}
+
+function announcementCategoryClass_(category) {
+  const key = String(category || 'General').trim().toLowerCase();
+  return ['feature', 'improvement', 'maintenance', 'program', 'general'].includes(key)
+    ? key
+    : 'general';
+}
+
+function releaseNotesFromAnnouncements_(announcements) {
+  const groups = new Map();
+  (Array.isArray(announcements) ? announcements : [])
+    .filter(item => String(item && item.version || '').trim())
+    .forEach(item => {
+      const version = String(item.version || '').trim().replace(/^v/i, '');
+      const existing = groups.get(version) || {
+        version: 'v' + version,
+        date: announcementDateLabel_(item.publishAt),
+        publishAt: item.publishAt || '',
+        items: []
+      };
+      const summary = String(item.summary || '').trim();
+      const title = String(item.title || '').trim();
+      const lead = title && summary ? `${title}: ${summary}` : (summary || title);
+      if (lead && !existing.items.includes(lead)) existing.items.push(lead);
+      announcementItems_(item).forEach(detail => {
+        if (!existing.items.includes(detail)) existing.items.push(detail);
+      });
+      if (+new Date(item.publishAt || 0) > +new Date(existing.publishAt || 0)) {
+        existing.publishAt = item.publishAt || '';
+        existing.date = announcementDateLabel_(item.publishAt);
+      }
+      groups.set(version, existing);
+    });
+
+  return Array.from(groups.values()).sort((a, b) =>
+    +new Date(b.publishAt || 0) - +new Date(a.publishAt || 0)
+  );
+}
+
+function currentReleaseNotes_() {
+  const dynamic = releaseNotesFromAnnouncements_(window.__publishedAnnouncements);
+  return dynamic.length ? dynamic : RELEASE_NOTES;
+}
+
+function currentReleaseMeta_() {
+  const versioned = (Array.isArray(window.__publishedAnnouncements)
+    ? window.__publishedAnnouncements
+    : [])
+    .filter(item => String(item && item.version || '').trim())
+    .slice()
+    .sort((a, b) => +new Date(b.publishAt || 0) - +new Date(a.publishAt || 0));
+
+  if (versioned.length) {
+    const item = versioned[0];
+    return {
+      version: String(item.version || '').replace(/^v/i, ''),
+      date: announcementDateLabel_(item.publishAt),
+      month: announcementMonthLabel_(item.publishAt),
+      status: 'Stable',
+      env: 'Production'
+    };
+  }
+
+  const fallback = RELEASE_NOTES[0] || {};
+  return {
+    version: String(fallback.version || '').replace(/^v/i, ''),
+    date: String(fallback.date || ''),
+    month: announcementMonthLabel_(fallback.publishAt || fallback.date) || String(fallback.date || ''),
+    status: 'Stable',
+    env: 'Production'
+  };
+}
+
+function applyReleaseMetadata_() {
+  const meta = currentReleaseMeta_();
+  if (!meta.version) return;
+
+  const values = {
+    landingVersionNumber: 'v' + meta.version,
+    landingVersionDate: meta.month || meta.date,
+    dashboardVersionNumber: 'v' + meta.version,
+    versionDropdownNumber: meta.version,
+    versionDropdownDate: meta.date,
+    rnSubtitle: `v${meta.version} | ${meta.date} | ${meta.status}`,
+    supMeta: `v${meta.version} | ${meta.env}`
+  };
+
+  Object.keys(values).forEach(id => {
+    const el = document.getElementById(id);
+    if (el) el.textContent = values[id];
+  });
+}
+
+function renderLandingAnnouncements(items) {
+  const section = document.getElementById('announcements');
+  const grid = document.getElementById('landingAnnouncementsGrid');
+  const count = document.getElementById('landingAnnouncementsCount');
+  const nav = document.getElementById('landingAnnouncementsNav');
+  if (!section || !grid) return;
+
+  const announcements = Array.isArray(items) ? items.slice(0, 6) : [];
+  if (!announcements.length) {
+    grid.innerHTML = '';
+    section.hidden = true;
+    if (nav) nav.hidden = true;
+    return;
+  }
+
+  grid.innerHTML = announcements.map(item => {
+    const category = String(item.category || 'General').trim() || 'General';
+    const categoryClass = announcementCategoryClass_(category);
+    const details = announcementItems_(item).slice(0, 4);
+    const detailHtml = details.length
+      ? `<ul class="release-announcement-details">${details.map(detail => `<li>${escapeHtml_(detail)}</li>`).join('')}</ul>`
+      : '';
+    const actionUrl = /^https?:\/\//i.test(String(item.actionUrl || '')) ? String(item.actionUrl) : '';
+    const actionLabel = String(item.actionLabel || '').trim() || 'Open update';
+    const actionHtml = actionUrl
+      ? `<a class="release-announcement-link" href="${escapeAttr(actionUrl)}" target="_blank" rel="noopener">${escapeHtml_(actionLabel)}<i class="fa-solid fa-arrow-up-right-from-square"></i></a>`
+      : '<span></span>';
+    const versionHtml = item.version
+      ? `<span class="release-announcement-version">v${escapeHtml_(String(item.version).replace(/^v/i, ''))}</span>`
+      : '<span></span>';
+    const pinHtml = item.pinned
+      ? '<i class="fa-solid fa-thumbtack" title="Pinned"></i>'
+      : '';
+
+    return `
+      <article class="release-announcement-card is-${categoryClass}">
+        <div class="release-announcement-meta">
+          <span class="release-announcement-category"><i class="fa-solid fa-bullhorn"></i>${escapeHtml_(category)} ${pinHtml}</span>
+          <time datetime="${escapeAttr(item.publishAt || '')}">${escapeHtml_(announcementDateLabel_(item.publishAt))}</time>
+        </div>
+        <h3 class="release-announcement-title">${escapeHtml_(item.title || '')}</h3>
+        <p class="release-announcement-summary">${escapeHtml_(item.summary || '')}</p>
+        ${detailHtml}
+        <div class="release-announcement-footer">
+          ${versionHtml}
+          ${actionHtml}
+        </div>
+      </article>
+    `;
+  }).join('');
+
+  if (count) count.textContent = `${announcements.length} update${announcements.length === 1 ? '' : 's'}`;
+  section.hidden = false;
+  if (nav) nav.hidden = false;
+}
+
+function dashboardAnnouncementDismissKey_(item) {
+  const bundle = window.__starsProfileBundle || {};
+  const email = String(
+    bundle.identity?.email || bundle.profile?.me?.email || 'viewer'
+  ).trim().toLowerCase();
+  return `xsStarsAnnouncementDismissed:${email}:${String(item && item.id || '')}`;
+}
+
+function renderDashboardAnnouncement_(items) {
+  const banner = document.getElementById('dashboardAnnouncementBanner');
+  if (!banner) return;
+
+  const item = Array.isArray(items) && items.length ? items[0] : null;
+  if (!item) {
+    banner.hidden = true;
+    window.__dashboardAnnouncementCurrent = null;
+    return;
+  }
+
+  let dismissed = false;
+  try {
+    dismissed = localStorage.getItem(dashboardAnnouncementDismissKey_(item)) === '1';
+  } catch (_) {}
+  if (dismissed) {
+    banner.hidden = true;
+    window.__dashboardAnnouncementCurrent = item;
+    return;
+  }
+
+  const setText = (id, value) => {
+    const el = document.getElementById(id);
+    if (el) el.textContent = value || '';
+  };
+  setText('dashboardAnnouncementCategory', item.category || 'General');
+  setText('dashboardAnnouncementDate', announcementDateLabel_(item.publishAt));
+  setText('dashboardAnnouncementVersion', item.version ? `v${String(item.version).replace(/^v/i, '')}` : '');
+  setText('dashboardAnnouncementTitle', item.title);
+  setText('dashboardAnnouncementSummary', item.summary);
+
+  window.__dashboardAnnouncementCurrent = item;
+  banner.hidden = false;
+
+  if (!banner.__announcementWired) {
+    banner.__announcementWired = true;
+    document.getElementById('dashboardAnnouncementOpenBtn')?.addEventListener('click', () => {
+      if (typeof showView === 'function') showView('landing');
+      setTimeout(() => document.getElementById('announcements')?.scrollIntoView({ behavior: 'smooth', block: 'start' }), 100);
+    });
+    document.getElementById('dashboardAnnouncementDismissBtn')?.addEventListener('click', () => {
+      const current = window.__dashboardAnnouncementCurrent;
+      if (current) {
+        try { localStorage.setItem(dashboardAnnouncementDismissKey_(current), '1'); } catch (_) {}
+      }
+      banner.hidden = true;
+    });
+  }
+}
+
+function bindAnnouncements(bundle) {
+  const items = bundle && Array.isArray(bundle.announcements) ? bundle.announcements : [];
+  window.__publishedAnnouncements = items;
+  renderLandingAnnouncements(items);
+  renderDashboardAnnouncement_(items);
+  applyReleaseMetadata_();
+  renderReleaseNotes();
+}
+
+function adminAnnouncementModal_() {
+  if (!window.__adminAnnouncementModalInstance) {
+    const el = document.getElementById('adminAnnouncementModal');
+    if (!el) return null;
+    window.__adminAnnouncementModalInstance = bootstrap.Modal.getOrCreateInstance(el);
+  }
+  return window.__adminAnnouncementModalInstance;
+}
+
+function openAdminAnnouncementModal_(item) {
+  const value = (id, next) => {
+    const el = document.getElementById(id);
+    if (el) el.value = next == null ? '' : String(next);
+  };
+  const editing = !!(item && item.id);
+  const title = document.getElementById('adminAnnouncementModalTitle');
+  const subtitle = document.getElementById('adminAnnouncementModalSubtitle');
+  const pinned = document.getElementById('announcementPinned');
+
+  value('announcementId', editing ? item.id : '');
+  value('announcementTitle', editing ? item.title : '');
+  value('announcementSummary', editing ? item.summary : '');
+  value('announcementDetails', editing ? item.details : '');
+  value('announcementCategory', editing ? item.category : 'Feature');
+  value('announcementVersion', editing ? item.version : '');
+  value('announcementPublishAt', editing ? item.publishAtLocal : '');
+  value('announcementStatus', editing ? item.status : 'Draft');
+  value('announcementActionLabel', editing ? item.actionLabel : '');
+  value('announcementActionUrl', editing ? item.actionUrl : '');
+  if (pinned) pinned.checked = editing ? !!item.pinned : false;
+
+  if (title) {
+    title.innerHTML = `<i class="fa-solid fa-bullhorn"></i>${editing ? 'Edit Announcement' : 'New Announcement'}`;
+  }
+  if (subtitle) {
+    subtitle.textContent = editing ? 'Update announcement content and publishing details.' : 'Draft a product or program update.';
+  }
+
+  const modal = adminAnnouncementModal_();
+  if (modal) modal.show();
+  setTimeout(() => document.getElementById('announcementTitle')?.focus(), 150);
+}
+
+function announcementEffectiveStatus_(item) {
+  const status = String(item && item.status || 'Draft');
+  const publishAt = +new Date(item && item.publishAt || 0);
+  if (status.toLowerCase() === 'published' && publishAt > Date.now()) return 'Scheduled';
+  return status;
+}
+
+function renderAdminAnnouncements() {
+  const root = document.getElementById('adminAnnouncementsList');
+  if (!root) return;
+
+  const search = String(document.getElementById('adminAnnouncementsSearch')?.value || '').trim().toLowerCase();
+  const statusFilter = String(document.getElementById('adminAnnouncementsStatusFilter')?.value || 'all').toLowerCase();
+  const all = Array.isArray(window.__adminAnnouncements) ? window.__adminAnnouncements : [];
+  const filtered = all.filter(item => {
+    const statusMatches = statusFilter === 'all' || String(item.status || '').toLowerCase() === statusFilter;
+    const haystack = [
+      item.title,
+      item.summary,
+      item.details,
+      item.category,
+      item.version,
+      item.status,
+      item.updatedBy
+    ].join(' ').toLowerCase();
+    return statusMatches && (!search || haystack.includes(search));
+  });
+
+  if (!filtered.length) {
+    root.innerHTML = `
+      <div class="announcement-admin-empty">
+        <i class="fa-regular fa-folder-open"></i>
+        <span>No announcements match the current filters.</span>
+      </div>
+    `;
+    return;
+  }
+
+  root.innerHTML = filtered.map(item => {
+    const status = String(item.status || 'Draft');
+    const effectiveStatus = announcementEffectiveStatus_(item);
+    const statusClass = effectiveStatus.toLowerCase() === 'published'
+      ? 'is-published'
+      : (effectiveStatus.toLowerCase() === 'scheduled' ? 'is-draft' : `is-${effectiveStatus.toLowerCase()}`);
+    const rowClass = effectiveStatus.toLowerCase() === 'scheduled'
+      ? 'is-draft'
+      : (status.toLowerCase() === 'published' ? 'is-published' : `is-${status.toLowerCase()}`);
+    const dateLabel = announcementDateLabel_(item.publishAt, true) || 'Not scheduled';
+    const secondaryAction = status.toLowerCase() === 'published'
+      ? `<button type="button" class="announcement-action-btn" data-action="draft" title="Move to draft" aria-label="Move ${escapeAttr(item.title)} to draft"><i class="fa-solid fa-eye-slash"></i></button>`
+      : `<button type="button" class="announcement-action-btn is-publish" data-action="publish" title="Publish" aria-label="Publish ${escapeAttr(item.title)}"><i class="fa-solid fa-paper-plane"></i></button>`;
+    const archiveAction = status.toLowerCase() === 'archived'
+      ? `<button type="button" class="announcement-action-btn" data-action="restore" title="Restore to draft" aria-label="Restore ${escapeAttr(item.title)}"><i class="fa-solid fa-box-open"></i></button>`
+      : `<button type="button" class="announcement-action-btn is-archive" data-action="archive" title="Archive" aria-label="Archive ${escapeAttr(item.title)}"><i class="fa-solid fa-box-archive"></i></button>`;
+
+    return `
+      <article class="announcement-admin-item ${rowClass}" data-announcement-id="${escapeAttr(item.id)}">
+        <div class="announcement-admin-copy">
+          <div class="announcement-admin-title-row">
+            <h3 class="announcement-admin-title">${escapeHtml_(item.title || '')}</h3>
+            ${item.pinned ? '<i class="fa-solid fa-thumbtack announcement-admin-pin" title="Pinned"></i>' : ''}
+          </div>
+          <p class="announcement-admin-summary">${escapeHtml_(item.summary || '')}</p>
+        </div>
+        <div class="announcement-admin-meta">
+          <span class="announcement-status ${statusClass}"><i class="fa-solid fa-circle"></i>${escapeHtml_(effectiveStatus)}</span>
+          <span class="announcement-admin-meta-line"><i class="fa-regular fa-calendar"></i>${escapeHtml_(dateLabel)}</span>
+          <span class="announcement-admin-meta-line"><i class="fa-solid fa-tag"></i>${escapeHtml_(item.category || 'General')}${item.version ? ` | v${escapeHtml_(String(item.version).replace(/^v/i, ''))}` : ''}</span>
+        </div>
+        <div class="announcement-admin-item-actions">
+          <button type="button" class="announcement-action-btn" data-action="edit" title="Edit" aria-label="Edit ${escapeAttr(item.title)}"><i class="fa-solid fa-pen"></i></button>
+          ${status.toLowerCase() === 'archived' ? '' : secondaryAction}
+          ${archiveAction}
+        </div>
+      </article>
+    `;
+  }).join('');
+}
+
+function applyAnnouncementMutationResponse_(res) {
+  if (res && Array.isArray(res.items)) {
+    window.__adminAnnouncements = res.items;
+    adminMarkFetched_('announcements');
+  }
+  if (res && Array.isArray(res.published)) {
+    window.__starsProfileBundle = window.__starsProfileBundle || {};
+    window.__starsProfileBundle.announcements = res.published;
+    bindAnnouncements(window.__starsProfileBundle);
+  }
+  renderAdminAnnouncements();
+}
+
+async function saveAdminAnnouncement_() {
+  const form = document.getElementById('adminAnnouncementForm');
+  if (form && !form.reportValidity()) return;
+
+  const payload = {
+    id: String(document.getElementById('announcementId')?.value || '').trim(),
+    title: String(document.getElementById('announcementTitle')?.value || '').trim(),
+    summary: String(document.getElementById('announcementSummary')?.value || '').trim(),
+    details: String(document.getElementById('announcementDetails')?.value || '').trim(),
+    category: String(document.getElementById('announcementCategory')?.value || 'General'),
+    version: String(document.getElementById('announcementVersion')?.value || '').trim(),
+    publishAt: String(document.getElementById('announcementPublishAt')?.value || '').trim(),
+    status: String(document.getElementById('announcementStatus')?.value || 'Draft'),
+    pinned: !!document.getElementById('announcementPinned')?.checked,
+    actionLabel: String(document.getElementById('announcementActionLabel')?.value || '').trim(),
+    actionUrl: String(document.getElementById('announcementActionUrl')?.value || '').trim()
+  };
+  const saveBtn = document.getElementById('announcementSaveBtn');
+
+  try {
+    if (saveBtn) saveBtn.disabled = true;
+    showOverlay(true);
+    const res = await gas('starsAnnouncementsSave', payload);
+    applyAnnouncementMutationResponse_(res);
+    const modal = adminAnnouncementModal_();
+    if (modal) modal.hide();
+    const isScheduled = payload.status === 'Published' && +new Date(payload.publishAt || 0) > Date.now();
+    const message = isScheduled
+      ? 'Announcement scheduled.'
+      : (payload.status === 'Published' ? 'Announcement published.' : 'Announcement saved.');
+    safeToast(message, 'success');
+  } catch (err) {
+    console.error('[saveAdminAnnouncement_]', err);
+    safeToast(err.message || 'Failed to save announcement.', 'danger');
+  } finally {
+    if (saveBtn) saveBtn.disabled = false;
+    showOverlay(false);
+  }
+}
+
+async function setAdminAnnouncementStatus_(item, status) {
+  try {
+    showOverlay(true);
+    const res = await gas('starsAnnouncementsSetStatus', { id: item.id, status });
+    applyAnnouncementMutationResponse_(res);
+    const isScheduled = status === 'Published' && +new Date(item.publishAt || 0) > Date.now();
+    const message = isScheduled
+      ? 'Announcement scheduled.'
+      : status === 'Published'
+      ? 'Announcement published.'
+      : status === 'Archived'
+      ? 'Announcement archived.'
+      : 'Announcement moved to draft.';
+    safeToast(message, 'success');
+  } catch (err) {
+    console.error('[setAdminAnnouncementStatus_]', err);
+    safeToast(err.message || 'Failed to update announcement.', 'danger');
+  } finally {
+    showOverlay(false);
+  }
+}
+
+async function refreshAdminAnnouncements(opts = {}) {
+  const overlay = opts.overlay !== false;
+  const toast = opts.toast !== false;
+  if (overlay) showOverlay(true);
+  try {
+    const [adminItems, publishedItems] = await Promise.all([
+      gas('starsAnnouncementsAdminList'),
+      gas('starsAnnouncementsListPublished', { limit: 20 })
+    ]);
+    window.__adminAnnouncements = Array.isArray(adminItems) ? adminItems : [];
+    window.__starsProfileBundle = window.__starsProfileBundle || {};
+    window.__starsProfileBundle.announcements = Array.isArray(publishedItems) ? publishedItems : [];
+    adminMarkFetched_('announcements');
+    renderAdminAnnouncements();
+    bindAnnouncements(window.__starsProfileBundle);
+    if (toast) safeToast('Announcements refreshed.', 'success');
+    return window.__adminAnnouncements;
+  } catch (err) {
+    console.error('[refreshAdminAnnouncements]', err);
+    if (toast) safeToast(err.message || 'Failed to refresh announcements.', 'danger');
+    throw err;
+  } finally {
+    if (overlay) showOverlay(false);
+  }
+}
+
+function wireAdminAnnouncementEventsOnce() {
+  if (window.__adminAnnouncementsWired) return;
+  window.__adminAnnouncementsWired = true;
+
+  const addBtn = document.getElementById('adminAnnouncementAddBtn');
+  const refreshBtn = document.getElementById('adminAnnouncementsRefreshBtn');
+  const search = document.getElementById('adminAnnouncementsSearch');
+  const status = document.getElementById('adminAnnouncementsStatusFilter');
+  const list = document.getElementById('adminAnnouncementsList');
+  const form = document.getElementById('adminAnnouncementForm');
+
+  if (addBtn) addBtn.addEventListener('click', () => openAdminAnnouncementModal_(null));
+  if (refreshBtn) refreshBtn.addEventListener('click', () => refreshAdminAnnouncements());
+  if (search) search.addEventListener('input', renderAdminAnnouncements);
+  if (status) status.addEventListener('change', renderAdminAnnouncements);
+  if (form) {
+    form.addEventListener('submit', event => {
+      event.preventDefault();
+      saveAdminAnnouncement_();
+    });
+  }
+
+  if (list) {
+    list.addEventListener('click', async event => {
+      const button = event.target.closest('button[data-action]');
+      const row = event.target.closest('[data-announcement-id]');
+      if (!button || !row || !list.contains(row)) return;
+      const item = (window.__adminAnnouncements || []).find(entry => entry.id === row.dataset.announcementId);
+      if (!item) return;
+
+      const action = button.dataset.action;
+      if (action === 'edit') {
+        openAdminAnnouncementModal_(item);
+        return;
+      }
+      if (action === 'publish') {
+        await setAdminAnnouncementStatus_(item, 'Published');
+        return;
+      }
+      if (action === 'draft' || action === 'restore') {
+        await setAdminAnnouncementStatus_(item, 'Draft');
+        return;
+      }
+      if (action === 'archive') {
+        const confirmed = await appConfirm(`Archive "${item.title}"?`, {
+          title: 'Archive announcement',
+          okText: 'Archive',
+          meta: 'Archived announcements remain available in Admin history.'
+        });
+        if (confirmed) await setAdminAnnouncementStatus_(item, 'Archived');
+      }
+    });
+  }
+}
+</script>

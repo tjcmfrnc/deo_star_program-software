@@ -1,0 +1,225 @@
+  <!-- ================= LANDING VIEW ================= -->
+  <div id="viewLanding" class="landing-root">
+    <!-- Navigation -->
+    <nav class="lp-navbar">
+      <div class="lp-nav-container">
+
+        <!-- LEFT: logo + label -->
+        <div class="lp-logo">
+          <i>★</i>
+          <span>Star Program</span>
+        </div>
+
+        <!-- CENTER: nav links -->
+        <ul class="lp-nav-links">
+          <li><a href="#hero" class="lp-nav-link">Home</a></li>
+          <li><a href="#how-it-works" class="lp-nav-link">How It Works</a></li>
+          <li id="landingAnnouncementsNav" hidden><a href="#announcements" class="lp-nav-link">What's New</a></li>
+        </ul>
+
+        <!-- RIGHT: CTA -->
+        <button type="button" class="lp-cta-btn" id="btnGetStarted">
+          Get Started
+        </button>
+      </div>
+    </nav>
+
+
+    <!-- Hero Section -->
+    <section class="hero" id="hero">
+      <!-- celebration stars layer -->
+      <div class="hero-celebrate" aria-hidden="true">
+        <span class="hero-star hero-star-1">★</span>
+        <span class="hero-star hero-star-2">★</span>
+        <span class="hero-star hero-star-3">★</span>
+        <span class="hero-star hero-star-4">★</span>
+        <span class="hero-star hero-star-5">★</span>
+        <span class="hero-star hero-star-6">★</span>
+      </div>
+
+      <div class="hero-content">
+        <div class="hero-icon">
+          <i class="fa-solid fa-trophy"></i>
+        </div>
+        <h1>Earn Stars as a Star.</h1>
+        <p>Engage in various activities that contribute to both personal and organizational growth.</p>
+        <div class="hero-buttons">
+          <a href="#how-it-works" class="hero-btn primary">Learn More</a>
+        </div>
+      </div>
+    </section>
+
+
+    <!-- How It Works Section -->
+    <section class="how-it-works" id="how-it-works">
+      <div class="section-container">
+        <div class="section-header fade-in">
+          <div class="section-label">Simple Process</div>
+          <h2 class="section-title">How It Works</h2>
+          <p class="section-description">Our streamlined recognition system makes it easy to acknowledge and reward the star employees in just three simple steps.</p>
+        </div>
+
+        <div class="steps-grid">
+          <div class="step-card fade-in">
+            <div class="step-number">1</div>
+            <div class="step-icon">
+              <i class="fa-solid fa-user-check"></i>
+            </div>
+            <h3 class="step-title">Participate</h3>
+
+            <p class="step-text">
+              Stars are earned as a symbol through active involvement in the following:
+            </p>
+
+            <ul class="step-bullets">
+              <li>Member development activities</li>
+              <li>Lead quality initiatives</li>
+              <li>Engage in company events</li>
+              <li>Peer Appreciation</li>
+       
+            </ul>
+          </div>
+
+
+          <div class="step-card fade-in">
+            <div class="step-number">2</div>
+            <div class="step-icon">
+              <i class="fa-solid fa-star"></i>
+            </div>
+            <h3 class="step-title">Earn Stars</h3>
+            <p class="step-text">Recognized employees earn stars based on their contributions. Stars accumulate and unlock various rewards and recognition levels.</p>
+          </div>
+
+          <div class="step-card fade-in">
+            <div class="step-number">3</div>
+            <div class="step-icon">
+              <i class="fa-solid fa-gift"></i>
+            </div>
+            <h3 class="step-title">Redeem Rewards</h3>
+            <p class="step-text">Gain tangible tokens through the stars you earn. The more stars you earn, the more you've engaged, empowered others, solved challenges, and driven your team toward success.</p>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- Published announcements are loaded after authentication. -->
+    <section class="release-announcements" id="announcements" hidden>
+      <div class="section-container">
+        <div class="release-announcements-header">
+          <div>
+            <div class="section-label">Product Updates</div>
+            <h2 class="section-title">Latest Announcements</h2>
+          </div>
+          <span class="release-announcements-count" id="landingAnnouncementsCount"></span>
+        </div>
+        <div class="release-announcements-grid" id="landingAnnouncementsGrid" aria-live="polite"></div>
+      </div>
+    </section>
+
+    <!-- Connect & Links Section -->
+    <section class="connect-links">
+      <div class="section-container">
+        <div class="section-header fade-in">
+          <div class="section-label-white">Stay Connected</div>
+          <h2 class="section-title-white">XS-DEO Stars, On & Offline</h2>
+          <p class="section-description-white">
+            Keep up with program updates, recognition stories, and upcoming activities through our official
+            channels. Bookmark these links so you're always just one click away from the Stars community.
+          </p>
+        </div>
+
+        <div class="connect-grid">
+          <!-- Company Website -->
+          <a class="connect-card fade-in" href="https://sites.google.com/xinyxsemicon.com/xsdsi" target="_blank" rel="noopener">
+            <div class="connect-icon globe">
+              <i class="fa-solid fa-globe"></i>
+            </div>
+            <div class="connect-content">
+              <h3 class="connect-title">One Xinyx Intranet</h3>
+              <p class="connect-description">News, announcements, and culture stories</p>
+            </div>
+            <div class="connect-arrow">
+              <i class="fa-solid fa-arrow-right"></i>
+            </div>
+          </a>
+
+          <!-- XS-DEO Stars Portal -->
+          <a class="connect-card fade-in" href="https://xinyx.atlassian.net/servicedesk/customer/portal/21" target="_blank" rel="noopener">
+            <div class="connect-icon stars">
+              <i class="fa-solid fa-star"></i>
+            </div>
+            <div class="connect-content">
+              <h3 class="connect-title">XS DEO Jira</h3>
+              <p class="connect-description">File a ticket and get rewards</p>
+            </div>
+            <div class="connect-arrow">
+              <i class="fa-solid fa-arrow-right"></i>
+            </div>
+          </a>
+
+          <a class="connect-card fade-in" href="https://onexinyx.hrhub.ph/" target="_blank" rel="noopener">
+            <div class="connect-icon sprout">
+              <img src="https://stsprshared.blob.core.windows.net/spr-sea-image-test/sprout-logo-card.svg" alt="Sprout" class="connect-logo">
+            </div>
+            <div class="connect-content">
+              <h3 class="connect-title">Sprout HR</h3>
+              <p class="connect-description">Access payroll, leave management, and HR services</p>
+            </div>
+            <div class="connect-arrow">
+              <i class="fa-solid fa-arrow-right"></i>
+            </div>
+          </a>
+
+          <!-- Community Hub -->
+          <a class="connect-card fade-in" href="https://sites.google.com/xinyxsemicon.com/beta-release-xs-deo-portal/home" target="_blank" rel="noopener">
+            <div class="connect-icon star-field">
+              <img src="https://www.gstatic.com/images/branding/product/2x/sites_2020q4_48dp.png" alt="Sprout" class="connect-icon star-field">
+            </div>
+            <div class="connect-content">
+              <h3 class="connect-title">DEO Portal</h3>
+              <p class="connect-description">Join conversations, photos, and event highlights</p>
+            </div>
+            <div class="connect-arrow">
+              <i class="fa-solid fa-arrow-right"></i>
+            </div>
+          </a>
+        </div>
+      </div>
+    </section>
+
+    <!-- Version Info Card -->
+    <div class="version-footer">
+      <div class="version-container">
+        <div class="version-card fade-in">
+          <div class="version-icon">
+            <i class="fa-solid fa-code-branch"></i>
+          </div>
+          <div class="version-info">
+            <div class="version-title">XS-DEO Stars Recognition</div>
+            <div class="version-details">
+              <span class="version-number" id="landingVersionNumber">v2.7.0</span>
+              <span class="version-divider">•</span>
+              <span class="version-date" id="landingVersionDate">March 2026</span>
+            </div>
+          </div>
+          <div class="version-badge">
+            <i class="fa-solid fa-circle-check"></i>
+            <span>Stable</span>
+          </div>
+        </div>
+        
+        <div class="version-meta">
+          <p class="version-copyright">
+            © 2026 Xinyx Semiconductor. All rights reserved.
+          </p>
+          <div class="version-links">
+            <a href="#" class="version-link">Privacy Policy</a>
+            <span class="version-divider">•</span>
+            <a href="#" class="version-link">Terms of Service</a>
+            <span class="version-divider">•</span>
+            <a href="#" class="version-link">Help Center</a>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>

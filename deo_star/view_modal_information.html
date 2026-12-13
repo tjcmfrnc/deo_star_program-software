@@ -1,0 +1,119 @@
+  <!-- ================= Release Notes Modal ================= -->
+  <div class="modal fade" id="releaseNotesModal" tabindex="-1" aria-hidden="true">
+    <div class="modal-dialog modal-dialog-centered modal-lg">
+      <div class="modal-content xs-modal xs-modal--release">
+        <div class="modal-header xs-modal__header">
+          <div class="xs-modal__title">
+            <div class="xs-modal__icon" aria-hidden="true">
+              <i class="fa-solid fa-file-lines"></i>
+            </div>
+
+            <div class="xs-modal__title-text">
+              <h5 class="modal-title">Release Notes</h5>
+              <div class="xs-modal__subtitle" id="rnSubtitle">v2.7.0 • March 31, 2026 • Stable</div>
+            </div>
+          </div>
+          <button type="button" class="btn-close xs-modal__close" data-bs-dismiss="modal" aria-label="Close"></button>
+        </div>
+
+        <div class="modal-body xs-modal__body">
+          <div id="releaseNotesBody">
+            <!-- JS will render content -->
+          </div>
+        </div>
+
+        <div class="modal-footer xs-modal__footer">
+          <button type="button" class="btn btn-light" data-bs-dismiss="modal">Close</button>
+          <!-- <button type="button" class="btn btn-primary" id="btnRnCopy">
+            <i class="fa-solid fa-copy"></i>
+            Copy notes
+          </button> -->
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- ================= Support Modal ================= -->
+  <div class="modal fade" id="supportModal" tabindex="-1" aria-hidden="true">
+    <div class="modal-dialog modal-dialog-centered modal-lg">
+      <div class="modal-content xs-modal xs-modal--support">
+        <div class="modal-header xs-modal__header">
+          <div class="xs-modal__title">
+            <div class="xs-modal__icon" aria-hidden="true">
+              <i class="fa-solid fa-circle-question"></i>
+            </div>
+
+            <div class="xs-modal__title-text">
+              <h5 class="modal-title">Support</h5>
+              <div class="xs-modal__subtitle">Get help fast — use the options below.</div>
+            </div>
+          </div>
+
+          <button type="button" class="btn-close xs-modal__close" data-bs-dismiss="modal" aria-label="Close"></button>
+        </div>
+
+        <div class="modal-body xs-modal__body">
+          <div class="row g-3 xs-support-actions">
+            <div class="col-md-4">
+              <button type="button" class="xs-support-action" id="btnOpenJiraSupport">
+                <div class="xs-support-action__ic"><i class="fa-solid fa-ticket"></i></div>
+                <div class="xs-support-action__txt">
+                  <div class="xs-support-action__title">Open Jira Portal</div>
+                  <div class="xs-support-action__sub">Create a ticket</div>
+                </div>
+                <i class="fa-solid fa-arrow-up-right-from-square xs-support-action__go" aria-hidden="true"></i>
+              </button>
+            </div>
+
+            <div class="col-md-4">
+              <button type="button" class="xs-support-action" id="btnEmailSupport">
+                <div class="xs-support-action__ic"><i class="fa-solid fa-envelope"></i></div>
+                <div class="xs-support-action__txt">
+                  <div class="xs-support-action__title">Email Support</div>
+                  <div class="xs-support-action__sub">Send details</div>
+                </div>
+                <i class="fa-solid fa-arrow-up-right-from-square xs-support-action__go" aria-hidden="true"></i>
+              </button>
+            </div>
+
+            <div class="col-md-4">
+              <button type="button" class="xs-support-action" id="btnCopyDiagnostics">
+                <div class="xs-support-action__ic"><i class="fa-solid fa-stethoscope"></i></div>
+                <div class="xs-support-action__txt">
+                  <div class="xs-support-action__title">Copy Diagnostics</div>
+                  <div class="xs-support-action__sub">Version + logs</div>
+                </div>
+                <i class="fa-solid fa-copy xs-support-action__go" aria-hidden="true"></i>
+              </button>
+            </div>
+          </div>
+
+          <hr class="my-4" />
+
+          <div class="xs-support-message">
+            <div class="d-flex align-items-center justify-content-between mb-2">
+              <div class="xs-support-message__title">
+                <i class="fa-solid fa-message"></i> Quick message (optional)
+              </div>
+              <div class="text-muted small" id="supMeta">v2.7.0 • Production</div>
+            </div>
+
+            <textarea
+              id="supportMessage"
+              class="form-control"
+              rows="4"
+              placeholder="Describe the issue, steps to reproduce, and what you expected to happen..."
+            ></textarea>
+          </div>
+        </div>
+
+        <div class="modal-footer xs-modal__footer">
+          <button type="button" class="btn btn-light" data-bs-dismiss="modal">Close</button>
+          <button type="button" class="btn btn-primary" id="btnSupportSend">
+            <i class="fa-solid fa-paper-plane"></i>
+            Prepare Email
+          </button>
+        </div>
+      </div>
+    </div>
+  </div>
